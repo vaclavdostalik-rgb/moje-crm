@@ -10509,6 +10509,8 @@ function addBtns(){document.querySelectorAll('textarea,input[type=text],input:no
  const b=document.createElement('button');b.type='button';b.className='btn btn-sm';b.textContent='✍️ Ručně';b.style.marginTop='4px';b.onclick=()=>openHand(null,el);el.insertAdjacentElement('afterend',b);el._btn=b;});
  document.querySelectorAll('button[onclick*="openQuickTaskModal"]').forEach(b=>{if(b.dataset.pl||!/Úkol/.test(b.textContent))return;b.dataset.pl=1;
   const m=/openQuickTaskModal\('(\w+)',\s*'((?:[^'\\]|\\.)*)',\s*'((?:[^'\\]|\\.)*)'/.exec(b.getAttribute('onclick'));if(!m)return;const un=x=>x.replace(/\\'/g,"'"),pb=document.createElement('button');pb.type='button';pb.className='btn btn-sm';pb.textContent='🎙 Plaud';pb.onclick=()=>openPlaud(m[1],un(m[2]),un(m[3]));b.insertAdjacentElement('afterend',pb);});
+ document.querySelectorAll('button[onclick*="addPoradaNote()"],button[onclick*="openPoradaModal("]').forEach(b=>{if(b.dataset.pl)return;b.dataset.pl=1;const oc=b.getAttribute('onclick')||'',m=/openPoradaModal\('([^']*)'\)/.exec(oc),pb=document.createElement('button');
+  pb.type='button';pb.className='btn btn-sm';pb.textContent='🎙 Plaud';pb.onclick=()=>{const id=m?m[1]:editingPoradaId,pr=porady.find(x=>x.id===id)||{};openPlaud('porada',id,pr.title||pr.name||pr.subject||pr.nazev||'Porada');};b.insertAdjacentElement('afterend',pb);});
  const sel=$('attTypeSelect');if(sel&&!sel.dataset.ev){sel.dataset.ev=1;const e=document.createElement('button');e.type='button';e.className='btn btn-sm btn-purple';e.style.marginLeft='6px';e.textContent='📊 Vyhodnotit nabídky';e.onclick=()=>evalOffers();sel.insertAdjacentElement('afterend',e);}}
 let tm;new MutationObserver(()=>{clearTimeout(tm);tm=setTimeout(()=>{addBtns();decorate(document.body);},400);}).observe(document.body,{childList:true,subtree:true});
 if(typeof readFileAsArrayBuffer!=='function')window.readFileAsArrayBuffer=f=>f.arrayBuffer();
@@ -10522,6 +10524,10 @@ window.openPlaud=(type,key,label)=>{const ov=modal(`<h3 style="margin:0">🎙 Z�
  $('pl-ok').onclick=async()=>{const f=$('pl-f').files[0],tx=$('pl-t').value.trim();if(!tx&&!f)return alert('Vlož text nebo přilož soubor.');let tok='';
   if(f){const eid='x'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);await dbSet('file_'+eid,{buffer:await readFileAsArrayBuffer(f),type:f.type||'application/octet-stream',name:f.name});tok=` [🎧#${eid}|${f.name.replace(/[\]|]/g,'')}]`;}
   const n=new Date(),pre=String(n.getDate()).padStart(2,'0')+String(n.getMonth()+1).padStart(2,'0')+String(n.getFullYear()).slice(-2)+'_VD_ ';
+  if(type==='porada'){const sj=$('pl-s').value.trim(),nt={id:'PRN-'+Date.now()+'-'+Math.random().toString(36).slice(2,5),text:pre+'🎙 '+(sj?sj+': ':'')+tx+tok,date:todayISO()};
+   if(editingPoradaId===key){editingPoradaNotes.unshift(nt);renderPoradaNotes();syncPoradaIfEditing();}
+   else{const pr=porady.find(x=>x.id===key);if(pr){pr.notes=[nt,...(Array.isArray(pr.notes)?pr.notes:[])];await persistPorady();}}
+   ov.remove();renderAll();showToast('Záznam z Plaudu uložen k poradě.');return;}
   entityNotes.unshift({id:'EN-'+Date.now()+'-'+Math.random().toString(36).slice(2,5),entityType:type,entityKey:key,entityLabel:label,noteType:'🎙 Plaud záznam',subject:$('pl-s').value.trim(),mfgNames:[],text:pre+tx+tok,date:todayISO(),timestamp:Date.now()});
   await persistEntityNotes();ov.remove();renderAll();showToast('Záznam z Plaudu uložen.');};};
 window.evalOffers=()=>{const t=todayISO(),L=attachments.filter(a=>(Number(a.castka)||0)>0&&(attFilter==='Vše'||attFilter==='Končí platnost'||attHasType(a,attFilter)));
