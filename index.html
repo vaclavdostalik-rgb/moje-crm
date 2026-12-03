@@ -1043,6 +1043,7 @@
     </div>
 
     <!-- Filters & Search -->
+    <select id="attTypeSelect" onchange="setAttFilter(this.value)" style="width:auto; min-width:230px; min-height:42px; font-size:15px; margin-bottom:8px;"><option value="Vše">📂 Všechny typy</option><option value="Končí platnost">⏰ Končí do 7 dnů</option><option value="Nabídka pro zákazníka">Nabídka pro zákazníka</option><option value="Nabídka od dodavatele">Nabídka od dodavatele</option><option value="Poptávka od zákazníka">Poptávka od zákazníka</option><option value="Nákupní cena">Nákupní cena</option><option value="Cenová nabídka">Cenová nabídka</option><option value="Rozpočet / Výkaz">Rozpočet / Výkaz</option><option value="Technický list">Technický list</option><option value="Fotka ze stavby">Fotka ze stavby</option><option value="Smlouva / Objednávka">Smlouva / Objednávka</option></select>
     <div class="status-bar" id="attFilterPills">
       <button class="pill active" onclick="setAttFilter('Vše')">Vše</button>
       <button class="pill" id="attExpiringPill" onclick="setAttFilter('Končí platnost')">⏰ Končí do 7 dnů</button>
@@ -1472,6 +1473,16 @@
       <div id="ed-projects-list" style="display:flex; flex-direction:column; gap:7px;"></div>
     </div>
 
+    <div class="box" style="border-color:#fde68a; background:#fffbeb;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+        <h3 style="margin:0; color:var(--warning);" id="ed-att-heading">📎 Nabídky & Přílohy</h3>
+        <select id="ed-att-type" onchange="renderEdAttachments()" style="width:auto; min-width:210px; min-height:38px; font-size:14px;">
+          <option value="">📂 Všechny typy</option>
+        </select>
+      </div>
+      <div id="ed-att-list" style="display:flex; flex-direction:column; gap:7px;"></div>
+    </div>
+
     <div style="display:flex; justify-content:flex-end; gap:8px; padding-bottom:24px;">
       <button type="button" class="btn" onclick="closeEntityDetailModal()">Zavřít</button>
     </div>
@@ -1519,6 +1530,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px; flex-wrap:wrap;">
         <h3 style="margin:0; color:var(--warning);">📎 Nabídky & Přílohy k tomuto projektu</h3>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <select id="projAttTypeFilter" onchange="renderProjectAttachmentsSection(editingProjectId)" style="width:auto; min-width:190px; min-height:36px; font-size:13px;"><option value="">📂 Všechny typy</option><option value="Nabídka pro zákazníka">Nabídka pro zákazníka</option><option value="Nabídka od dodavatele">Nabídka od dodavatele</option><option value="Poptávka od zákazníka">Poptávka od zákazníka</option><option value="Nákupní cena">Nákupní cena</option><option value="Cenová nabídka">Cenová nabídka</option><option value="Rozpočet / Výkaz">Rozpočet / Výkaz</option><option value="Technický list">Technický list</option><option value="Fotka ze stavby">Fotka ze stavby</option><option value="Smlouva / Objednávka">Smlouva / Objednávka</option></select>
           <button type="button" class="btn btn-sm btn-purple hidden" id="projCompareOffersBtn" onclick="openCompareModalForProject(editingProjectId)">⚖️ Porovnat nabídky</button>
           <label class="btn btn-sm btn-primary" style="cursor:pointer;">
             + Přiložit soubor
@@ -4702,6 +4714,7 @@ function jumpToExpiringAttachments() {
 
 function setAttFilter(f) {
   attFilter = f;
+  { const s = document.getElementById('attTypeSelect'); if (s) s.value = f; }
   document.querySelectorAll('#attFilterPills .pill').forEach(b => {
     const isExp = f === 'Končí platnost' && b.id === 'attExpiringPill';
     b.classList.toggle('active', isExp || b.textContent === f);
@@ -5294,7 +5307,7 @@ function renderAttachments() {
           </div>
         </div>
         ${exp ? `<div><span class="exp-pill ${exp.cls}">${exp.label}</span></div>` : ''}
-        ${a.zakaznik ? `<div class="meta-line">🏗 Zákazník: <strong style="color:var(--text)">${esc(a.zakaznik)}</strong></div>` : ''}
+        ${a.zakaznik ? `<div><button class="link-pill" onclick="event.stopPropagation(); openCustomerDetailModal('${esc(a.zakaznik)}')">🏗 ${esc(a.zakaznik)}</button></div>` : ''}
         ${a.fileName ? `<div class="meta-line">Soubor: <strong>${esc(a.fileName)}</strong> (${fmtSize(a.size)})</div>` : ''}
         ${a.castka ? `<div class="meta-line">Částka: <strong style="color:var(--text)">${fmtOfferMoneyBoth(a)}</strong></div>` : `<div class="meta-line" style="color:#b45309;">💰 Cena: nezadána (klepni a doplň)</div>`}
         ${p ? `<div><button class="link-pill" onclick="openProjectModal('${esc(p.id)}')">📋 ${esc(p.zakaznik)}${p.stavba ? ' – ' + esc(p.stavba) : ''}</button></div>` : ''}
@@ -5316,10 +5329,12 @@ function renderProjectAttachmentsSection(projId) {
   const listEl = document.getElementById('projectAttachmentsList');
   const cmpBtn = document.getElementById('projCompareOffersBtn');
   if (!listEl) return;
-  const pAtts = attachments.filter(a => a.projectId === projId);
+  const allPAtts = attachments.filter(a => a.projectId === projId);
+  const tFilter = (document.getElementById('projAttTypeFilter') || {}).value || '';
+  const pAtts = tFilter ? allPAtts.filter(a => a.type === tFilter) : allPAtts;
   if (cmpBtn) {
-    cmpBtn.classList.toggle('hidden', pAtts.length < 2);
-    cmpBtn.textContent = `⚖️ Porovnat nabídky (${pAtts.length})`;
+    cmpBtn.classList.toggle('hidden', allPAtts.length < 2);
+    cmpBtn.textContent = `⚖️ Porovnat nabídky (${allPAtts.length})`;
   }
   if (!pAtts.length) {
     listEl.innerHTML = `<div class="meta-line">K tomuto projektu zatím není přiložená žádná nabídka ani soubor.</div>`;
@@ -7392,6 +7407,7 @@ function renderEntityDetailModal() {
     else jumpToRepProjects(key);
   };
 
+  renderEdAttachments();
   const projEl = document.getElementById('ed-projects-list');
   let filteredProjs = relProjects.slice();
   if (edProjFilter === 'active') filteredProjs = filteredProjs.filter(p => p.status === 'Aktivní');
@@ -7424,6 +7440,36 @@ function renderEntityDetailModal() {
   }
 }
 
+
+function renderEdAttachments() {
+  const el = document.getElementById('ed-att-list'), sel = document.getElementById('ed-att-type');
+  if (!el || !sel || !edState) return;
+  if (sel.options.length < 2) {
+    const src = document.getElementById('att-type');
+    if (src) Array.from(src.options).forEach(o => sel.add(new Option(o.textContent, o.value)));
+  }
+  const key = edState.key, isFirm = edState.kind === 'firm', tf = sel.value;
+  const all = attachments.filter(a => {
+    const p = a.projectId ? projects.find(x => x.id === a.projectId) : null;
+    return isFirm ? (a.zakaznik === key || (p && p.zakaznik === key)) : (a.repCode === key || (p && p.prodejce === key));
+  });
+  const list = tf ? all.filter(a => a.type === tf) : all;
+  document.getElementById('ed-att-heading').textContent = `📎 Nabídky & Přílohy (${list.length} z ${all.length})`;
+  if (!list.length) { el.innerHTML = `<div class="meta-line">${all.length ? 'Žádná příloha tohoto typu.' : 'Zatím žádné nabídky ani přílohy.'}</div>`; return; }
+  el.innerHTML = list.map(a => {
+    const p = a.projectId ? projects.find(x => x.id === a.projectId) : null;
+    return `<div style="background:#fff; border:1px solid #fde68a; border-radius:9px; padding:9px 11px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;" onclick="closeEntityDetailModal(); openEditAttModal('${esc(a.id)}')">
+      <div style="min-width:0;">
+        <div style="font-weight:700;">${fileIcon(a.fileName, a.mimeType)} ${esc(a.title)}</div>
+        <div class="meta-line">${esc(a.type)} • ${fmtDate(a.date)}${a.castka ? ' • <strong>' + fmtMoney(a.castka) + '</strong>' : ''}</div>
+      </div>
+      <div style="display:flex; gap:5px; flex-wrap:wrap;" onclick="event.stopPropagation()">
+        ${p ? `<button type="button" class="link-pill" onclick="closeEntityDetailModal(); openProjectModal('${esc(p.id)}')">📋 ${esc(p.stavba || p.zakaznik || p.nabidka)}</button>` : ''}
+        ${a.hasFile ? `<button type="button" class="btn btn-sm btn-primary" onclick="openAttachmentFile('${esc(a.id)}')">👁 Otevřít</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
 
 function openContactPickerForEntityDetail() {
   if (!edState || edState.kind !== 'firm') return;
