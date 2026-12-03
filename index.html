@@ -2198,6 +2198,18 @@
       <div id="ea-quick-contacts" style="margin-top:10px; display:flex; gap:6px; flex-wrap:wrap;"></div>
     </div>
 
+    <div class="box" style="border-color:#fde68a; background:#fffbeb;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+        <h3 style="margin:0; color:var(--warning);" id="ea-extras-heading">📎 Další přílohy k této nabídce</h3>
+        <label class="btn btn-sm btn-primary" style="cursor:pointer;">
+          + Přidat další přílohu
+          <input type="file" multiple style="display:none" onchange="addExtraAttFiles(event)">
+        </label>
+      </div>
+      <div class="meta-line" style="margin-bottom:8px;">Přidej libovolný počet souborů (klepej na tlačítko opakovaně). U každého vyber, co to je.</div>
+      <div id="ea-extras-list" style="display:flex; flex-direction:column; gap:7px;"></div>
+    </div>
+
     <!-- Core Editable Fields -->
     <div class="box">
       <h3>📝 Kompletní údaje nabídky / přílohy</h3>
@@ -4969,6 +4981,7 @@ function openEditAttModal(id) {
   ['ea-zakaznik', 'ea-mfg', 'ea-rep'].forEach(fid => syncUniversalClearBtn(document.getElementById(fid)));
 
   renderEditAttFileBox(a);
+  renderEditAttExtras(a);
   renderEditAttProjectBox();
   renderEditAttNotesPreview();
   renderEditAttQuickContacts();
@@ -5200,6 +5213,72 @@ function openMeetingFromEditAtt() {
   });
 }
 
+function attHasType(a, t) {
+  return a.type === t || (Array.isArray(a.extras) && a.extras.some(e => e.type === t));
+}
+
+function renderEditAttExtras(a) {
+  const el = document.getElementById('ea-extras-list');
+  if (!el) return;
+  const ex = (a && Array.isArray(a.extras)) ? a.extras : [];
+  document.getElementById('ea-extras-heading').textContent = `📎 Další přílohy k této nabídce${ex.length ? ' (' + ex.length + ')' : ''}`;
+  if (!ex.length) { el.innerHTML = '<div class="meta-line">Zatím žádné další přílohy.</div>'; return; }
+  const src = document.getElementById('att-type');
+  const opts = src ? Array.from(src.options).map(o => ({ v: o.value, t: o.textContent })) : [];
+  el.innerHTML = ex.map(e => `
+    <div style="background:#fff; border:1px solid #fde68a; border-radius:9px; padding:9px 11px;">
+      <div style="font-weight:700; word-break:break-all;">${fileIcon(e.name, e.mime)} ${esc(e.name)} <span class="meta-line" style="display:inline; font-weight:400;">(${fmtSize(e.size)})</span></div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:6px;">
+        <select style="width:auto; min-width:210px; min-height:38px; font-size:14px;" onchange="setExtraAttField('${esc(e.id)}', 'type', this.value)">
+          <option value="">❓ Vyber, co to je</option>
+          ${opts.map(o => `<option value="${esc(o.v)}" ${o.v === e.type ? 'selected' : ''}>${esc(o.t)}</option>`).join('')}
+        </select>
+        <input type="text" value="${esc(e.label || '')}" placeholder="Popis (volitelně)" style="flex:1; min-width:140px; min-height:38px; font-size:14px;" onchange="setExtraAttField('${esc(e.id)}', 'label', this.value)">
+        <button type="button" class="btn btn-sm btn-primary" onclick="openAttachmentFile('${esc(e.id)}')">👁 Otevřít</button>
+        <button type="button" class="btn btn-sm" onclick="downloadAttachmentFile('${esc(e.id)}')">⬇️</button>
+        <button type="button" class="btn btn-sm btn-danger" onclick="removeExtraAtt('${esc(e.id)}')">🗑</button>
+      </div>
+    </div>`).join('');
+}
+
+async function addExtraAttFiles(ev) {
+  const files = Array.from(ev.target.files || []);
+  const idx = attachments.findIndex(x => x.id === editingAttId);
+  if (!files.length || idx === -1) return;
+  const a = attachments[idx];
+  a.extras = Array.isArray(a.extras) ? a.extras : [];
+  for (const f of files) {
+    const eid = 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const buffer = await readFileAsArrayBuffer(f);
+    await dbSet('file_' + eid, { buffer, type: f.type || 'application/octet-stream', name: f.name });
+    a.extras.push({ id: eid, name: f.name, size: f.size, mime: f.type || 'application/octet-stream', type: '', label: '' });
+  }
+  await persistAttachments();
+  ev.target.value = '';
+  renderEditAttExtras(a);
+  renderAll();
+  showToast(files.length === 1 ? `Příloha „${files[0].name}“ přidána. Vyber, co to je.` : `Přidáno příloh: ${files.length}. U každé vyber, co to je.`);
+}
+
+async function setExtraAttField(eid, field, value) {
+  const a = attachments.find(x => x.id === editingAttId);
+  const e = a && (a.extras || []).find(x => x.id === eid);
+  if (!e) return;
+  e[field] = value;
+  await persistAttachments();
+  renderAll();
+}
+
+async function removeExtraAtt(eid) {
+  const a = attachments.find(x => x.id === editingAttId);
+  if (!a || !confirm('Smazat tuto přílohu?')) return;
+  a.extras = (a.extras || []).filter(x => x.id !== eid);
+  await dbDelete('file_' + eid);
+  await persistAttachments();
+  renderEditAttExtras(a);
+  renderAll();
+}
+
 async function replaceEditingAttFile(ev) {
   const f = ev.target.files && ev.target.files[0];
   if (!f || !editingAttId) return;
@@ -5262,7 +5341,7 @@ function renderAttachments() {
     if (attFilter === 'Končí platnost') {
       const d = getDaysUntilDate(a.validUntil);
       if (d === null || d > 7) return false;
-    } else if (attFilter !== 'Vše' && a.type !== attFilter) {
+    } else if (attFilter !== 'Vše' && !attHasType(a, attFilter)) {
       return false;
     }
     if (q) {
@@ -5307,6 +5386,7 @@ function renderAttachments() {
           </div>
         </div>
         ${exp ? `<div><span class="exp-pill ${exp.cls}">${exp.label}</span></div>` : ''}
+        ${(a.extras && a.extras.length) ? `<div class="meta-line">📎 + ${a.extras.length} další příloh(y): ${esc(a.extras.map(e => e.type || 'bez typu').join(', '))}</div>` : ''}
         ${a.zakaznik ? `<div><button class="link-pill" onclick="event.stopPropagation(); openCustomerDetailModal('${esc(a.zakaznik)}')">🏗 ${esc(a.zakaznik)}</button></div>` : ''}
         ${a.fileName ? `<div class="meta-line">Soubor: <strong>${esc(a.fileName)}</strong> (${fmtSize(a.size)})</div>` : ''}
         ${a.castka ? `<div class="meta-line">Částka: <strong style="color:var(--text)">${fmtOfferMoneyBoth(a)}</strong></div>` : `<div class="meta-line" style="color:#b45309;">💰 Cena: nezadána (klepni a doplň)</div>`}
@@ -5331,7 +5411,7 @@ function renderProjectAttachmentsSection(projId) {
   if (!listEl) return;
   const allPAtts = attachments.filter(a => a.projectId === projId);
   const tFilter = (document.getElementById('projAttTypeFilter') || {}).value || '';
-  const pAtts = tFilter ? allPAtts.filter(a => a.type === tFilter) : allPAtts;
+  const pAtts = tFilter ? allPAtts.filter(a => attHasType(a, tFilter)) : allPAtts;
   if (cmpBtn) {
     cmpBtn.classList.toggle('hidden', allPAtts.length < 2);
     cmpBtn.textContent = `⚖️ Porovnat nabídky (${allPAtts.length})`;
@@ -5416,6 +5496,8 @@ async function downloadAttachmentFile(id) {
 
 async function deleteAttachment(id) {
   if (!confirm('Opravdu smazat tuto nabídku / přílohu?')) return;
+  const delA = attachments.find(x => x.id === id);
+  for (const e of ((delA && delA.extras) || [])) await dbDelete('file_' + e.id);
   attachments = attachments.filter(x => x.id !== id);
   entityNotes = entityNotes.filter(n => !(n.entityType === 'att' && n.entityKey === id));
   await dbDelete('file_' + id);
@@ -7453,7 +7535,7 @@ function renderEdAttachments() {
     const p = a.projectId ? projects.find(x => x.id === a.projectId) : null;
     return isFirm ? (a.zakaznik === key || (p && p.zakaznik === key)) : (a.repCode === key || (p && p.prodejce === key));
   });
-  const list = tf ? all.filter(a => a.type === tf) : all;
+  const list = tf ? all.filter(a => attHasType(a, tf)) : all;
   document.getElementById('ed-att-heading').textContent = `📎 Nabídky & Přílohy (${list.length} z ${all.length})`;
   if (!list.length) { el.innerHTML = `<div class="meta-line">${all.length ? 'Žádná příloha tohoto typu.' : 'Zatím žádné nabídky ani přílohy.'}</div>`; return; }
   el.innerHTML = list.map(a => {
