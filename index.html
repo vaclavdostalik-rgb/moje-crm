@@ -1708,6 +1708,17 @@
             <button type="button" class="btn btn-sm" onclick="openContactPicker('meeting')">👥</button>
           </div>
         </div>
+        <div class="field" style="grid-column:1/-1;">
+          <label>👥 Další účastníci (můžeš přidat kolik chceš)</label>
+          <div id="mt-extra-list"></div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <input type="text" id="mt-x-name" placeholder="Jméno" style="flex:2; min-width:130px;">
+            <input type="text" id="mt-x-phone" placeholder="Telefon" style="flex:1; min-width:110px;">
+            <input type="text" id="mt-x-mail" placeholder="E-mail" style="flex:1; min-width:130px;">
+            <button type="button" class="btn btn-sm btn-primary" onclick="addMtgExtra()">+ Přidat účastníka</button>
+          </div>
+          <input type="hidden" id="mt-extra-data" value="[]">
+        </div>
         <div class="field">
           <label>Obchodník (Prodejce)</label>
           <input type="text" id="mt-rep" placeholder="Vyber nebo napiš obchodníka..." autocomplete="off">
@@ -3561,6 +3572,7 @@ async function saveCurrentMeeting() {
     agenda: document.getElementById('mt-agenda').value.trim(),
     notes: document.getElementById('mt-notes').value.trim(),
     nextStep: document.getElementById('mt-next').value.trim(),
+    participants: (() => { try { return JSON.parse(document.getElementById('mt-extra-data').value || '[]'); } catch (e) { return []; } })(),
     newProjects: JSON.parse(JSON.stringify(editingMeetingNewProjects))
   };
 
@@ -10532,10 +10544,37 @@ window.openPlaud=(type,key,label)=>{const ov=modal(`<h3 style="margin:0">🎙 Z�
   await persistEntityNotes();ov.remove();renderAll();showToast('Záznam z Plaudu uložen.');};};
 window.evalOffers=()=>{const t=todayISO(),L=attachments.filter(a=>(Number(a.castka)||0)>0&&(attFilter==='Vše'||attFilter==='Končí platnost'||attHasType(a,attFilter)));
  if(!L.length)return alert('Žádné nabídky s vyplněnou částkou. Doplň částku u nabídek (nebo vyber jiný typ).');
- const dl=a=>a.validUntil?Math.round((new Date(a.validUntil)-new Date(t))/864e5):null,by=L.slice().sort((a,b)=>a.castka-b.castka),ok=by.filter(a=>dl(a)===null||dl(a)>=0),best=ok[0],mx=by[by.length-1];
- const rows=by.map(a=>{const d=dl(a);return `<tr style="${a===best?'background:#dcfce7;font-weight:700;':''}"><td style="padding:6px">${esc(a.title)}<div class="meta-line">${esc(a.zakaznik||'')} • ${esc(a.type||'')}</div></td><td style="padding:6px;white-space:nowrap">${fmtMoney(a.castka)}</td><td style="padding:6px;white-space:nowrap">${a.validUntil?fmtDate(a.validUntil):'–'}</td><td style="padding:6px;white-space:nowrap;color:${d!==null&&d<0?'#b91c1c':d!==null&&d<=7?'#b45309':'inherit'}">${d===null?'–':(d<0?'prošlá':d+' dní')}</td></tr>`;}).join('');
- const rec=best?`💡 <b>Nejvýhodnější: ${esc(best.title)}</b> – nejnižší cena ${fmtMoney(best.castka)}${dl(best)!==null?', platí ještě '+dl(best)+' dní':''}. ${mx!==best?'Proti nejdražší ušetříš '+fmtMoney(mx.castka-best.castka)+' ('+Math.round((mx.castka-best.castka)/mx.castka*100)+' %).':''}`:'Všechny nabídky jsou po platnosti.';
+ const dl=a=>a.validUntil?Math.round((new Date(a.validUntil)-new Date(t))/864e5):null,by=L.slice().sort((a,b)=>getOfferAmountCZK(a)-getOfferAmountCZK(b)),ok=by.filter(a=>dl(a)===null||dl(a)>=0),best=ok[0],mx=by[by.length-1];
+ const rows=by.map(a=>{const d=dl(a);return `<tr style="${a===best?'background:#dcfce7;font-weight:700;':''}"><td style="padding:6px">${esc(a.title)}<div class="meta-line">${esc(a.zakaznik||'')} • ${esc(a.type||'')}</div></td><td style="padding:6px;white-space:nowrap">${fmtOfferMoneyBoth(a)}</td><td style="padding:6px;white-space:nowrap">${a.validUntil?fmtDate(a.validUntil):'–'}</td><td style="padding:6px;white-space:nowrap;color:${d!==null&&d<0?'#b91c1c':d!==null&&d<=7?'#b45309':'inherit'}">${d===null?'–':(d<0?'prošlá':d+' dní')}</td></tr>`;}).join('');
+ const rec=best?`💡 <b>Nejvýhodnější: ${esc(best.title)}</b> – nejnižší cena ${fmtMoney(getOfferAmountCZK(best))}${dl(best)!==null?', platí ještě '+dl(best)+' dní':''}. ${mx!==best?'Proti nejdražší ušetříš '+fmtMoney(getOfferAmountCZK(mx)-getOfferAmountCZK(best))+' ('+Math.round((getOfferAmountCZK(mx)-getOfferAmountCZK(best))/getOfferAmountCZK(mx)*100)+' %).':''}`:'Všechny nabídky jsou po platnosti.';
  const ov=modal(`<h3 style="margin:0">📊 Vyhodnocení nabídek (${L.length})</h3><div>${rec}</div><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr style="text-align:left;border-bottom:2px solid #cbd5e1"><th style="padding:6px">Nabídka</th><th style="padding:6px">Cena</th><th style="padding:6px">Platí do</th><th style="padding:6px">Zbývá</th></tr>${rows}</table></div><div class="meta-line">Porovnává se podle vyplněné částky a platnosti. Obsah souborů se nečte.</div><div style="text-align:right"><button type="button" class="btn" id="ev-no">Zavřít</button></div>`);$('ev-no').onclick=()=>ov.remove();};
+
+// --- další účastníci schůzky
+const mx=()=>{try{return JSON.parse($('mt-extra-data').value||'[]');}catch(e){return[];}};
+function mxRender(){const el=$('mt-extra-list');if(!el)return;el.innerHTML=mx().map((p,i)=>`<div style="display:flex;gap:8px;align-items:center;background:#fff;border:1px solid var(--border);border-radius:8px;padding:6px 9px;margin-bottom:4px;"><span style="flex:1">👤 <b>${esc(p.name)}</b>${p.phone?' • '+esc(p.phone):''}${p.email?' • '+esc(p.email):''}</span><button type="button" class="btn btn-sm btn-danger" onclick="delMtgExtra(${i})">✕</button></div>`).join('');}
+window.addMtgExtra=()=>{const n=$('mt-x-name').value.trim();if(!n)return;const a=mx();a.push({name:n,phone:$('mt-x-phone').value.trim(),email:$('mt-x-mail').value.trim()});$('mt-extra-data').value=JSON.stringify(a);['mt-x-name','mt-x-phone','mt-x-mail'].forEach(i=>$(i).value='');mxRender();};
+window.delMtgExtra=i=>{const a=mx();a.splice(i,1);$('mt-extra-data').value=JSON.stringify(a);mxRender();};
+const _om=window.openMeetingModal;window.openMeetingModal=function(id){const r=_om.apply(this,arguments);const m=meetings.find(x=>x.id===id);$('mt-extra-data').value=JSON.stringify((m&&m.participants)||[]);mxRender();return r;};
+const _cm=window.closeMeetingModal;window.closeMeetingModal=function(){const r=_cm.apply(this,arguments);$('mt-extra-data').value='[]';mxRender();return r;};
+// --- automatické čtení cen z příloh (PDF / Excel), vše lokálně v iPadu
+const num=s=>{s=String(s).replace(/[\s\u00a0]/g,'').replace(/[^\d.,-]/g,'');if(!s)return NaN;const c=s.lastIndexOf(','),d=s.lastIndexOf('.');
+ if(c>-1&&d>-1)s=c>d?s.replace(/\./g,'').replace(',','.'):s.replace(/,/g,'');else if(c>-1)s=/,\d{1,2}$/.test(s)?s.replace(',','.'):s.replace(/,/g,'');else if(d>-1)s=/\.\d{1,2}$/.test(s)?s:s.replace(/\./g,'');return parseFloat(s);};
+const KW=[[/celkem\s*(?:bez|b\.?)\s*dph|bez\s*dph\s*celkem|cena\s*celkem\s*bez|net\s*total|total\s*net|total\s*excl|základ\s*dph/i,5],[/celková\s*cena|cena\s*celkem|nabídková\s*cena|total\s*price|grand\s*total|\btotal\b/i,4],[/\bcelkem\b|součet/i,3]];
+window._priceFromLines=lines=>{const txt=lines.join('\n'),eur=(txt.match(/€|\bEUR\b|\bEuro\b/gi)||[]).length,czk=(txt.match(/Kč|\bCZK\b|\bKc\b/gi)||[]).length;let best=null;
+ for(const L of lines)for(const[re,w]of KW){const m=re.exec(L);if(m){const ns=(L.slice(m.index+m[0].length).match(/\d[\d\s\u00a0.,]*\d|\d/g)||[]).map(num).filter(v=>v>0);if(ns.length&&(!best||w>=best.w))best={w,v:ns[ns.length-1]};break;}}
+ return best?{amount:best.v,cur:eur>czk?'EUR':'CZK'}:{err:'cena nenalezena'};};
+let _pdf;const loadPdf=()=>_pdf||(_pdf=new Promise((ok,ko)=>{if(window.pdfjsLib)return ok(window.pdfjsLib);const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';s.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';ok(pdfjsLib);};s.onerror=ko;document.head.appendChild(s);}));
+async function scanAtt(a){const r=await dbGet('file_'+a.id);if(!r||!r.buffer)return{err:'bez souboru'};const nm=(r.name||a.fileName||'').toLowerCase(),lines=[];
+ try{if(/\.(xlsx|xlsm|xls|csv)$/.test(nm)){const wb=XLSX.read(new Uint8Array(r.buffer),{type:'array'});for(const sn of wb.SheetNames)for(const row of XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''}))lines.push(row.map(String).join(' | '));}
+  else if(/\.pdf$/.test(nm)){const lib=await loadPdf(),doc=await lib.getDocument({data:new Uint8Array(r.buffer.slice(0))}).promise;for(let i=1;i<=doc.numPages;i++){const tc=await(await doc.getPage(i)).getTextContent();let y=null,cur='';for(const it of tc.items){const yy=Math.round(it.transform[5]);if(y!==null&&Math.abs(yy-y)>3){lines.push(cur);cur='';}y=yy;cur+=it.str+' ';}if(cur)lines.push(cur);}}
+  else return{err:'typ souboru'};}catch(e){return{err:'chyba čtení'};}
+ return _priceFromLines(lines);}
+window.scanOffers=async manual=>{const todo=attachments.filter(a=>a.hasFile&&!(Number(a.castka)>0)&&(manual||!a.scanned));if(!todo.length){if(manual)showToast('Všechny nabídky už mají cenu, nebo nemají soubor.');return;}
+ if(manual)showToast('Čtu přílohy… ('+todo.length+')');let n=0;
+ for(const a of todo){try{const r=await scanAtt(a);a.scanned=Date.now();if(r.amount){a.castka=Math.round(r.amount*100)/100;a.currency=r.cur;if(r.cur==='EUR')a.fxRateAtImport=getEurToCzkRate();a.autoPrice=true;n++;}}catch(e){a.scanned=Date.now();}}
+ await persistAttachments();renderAll();if(manual||n)showToast(`Cena načtena u ${n} z ${todo.length} příloh.`+(n<todo.length?' U zbytku se cena nenašla (sken nebo jiný formát), doplň ji ručně.':''));};
+setTimeout(()=>scanOffers(false),6000);setInterval(()=>scanOffers(false),90000);
+setInterval(()=>{const sel=$('attTypeSelect');if(sel&&!$('scan-btn')){const b=document.createElement('button');b.id='scan-btn';b.type='button';b.className='btn btn-sm';b.style.marginLeft='6px';b.textContent='🔍 Načíst ceny z příloh';b.onclick=()=>scanOffers(true);sel.parentNode.insertBefore(b,sel.nextSibling);}},1500);
 })();
 </script>
 </body>
