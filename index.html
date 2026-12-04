@@ -10552,7 +10552,7 @@ window.evalOffers=()=>{const t=todayISO(),L=attachments.filter(a=>(Number(a.cast
 // --- další účastníci schůzky
 const mx=()=>{try{return JSON.parse($('mt-extra-data').value||'[]');}catch(e){return[];}};
 function mxRender(){const el=$('mt-extra-list');if(!el)return;el.innerHTML=mx().map((p,i)=>`<div style="display:flex;gap:8px;align-items:center;background:#fff;border:1px solid var(--border);border-radius:8px;padding:6px 9px;margin-bottom:4px;"><span style="flex:1">👤 <b>${esc(p.name)}</b>${p.phone?' • '+esc(p.phone):''}${p.email?' • '+esc(p.email):''}</span><button type="button" class="btn btn-sm btn-danger" onclick="delMtgExtra(${i})">✕</button></div>`).join('');}
-window.addMtgExtra=()=>{const n=$('mt-x-name').value.trim();if(!n)return;const a=mx();a.push({name:n,phone:$('mt-x-phone').value.trim(),email:$('mt-x-mail').value.trim()});$('mt-extra-data').value=JSON.stringify(a);['mt-x-name','mt-x-phone','mt-x-mail'].forEach(i=>$(i).value='');mxRender();};
+window.addMtgExtra=()=>{const n=$('mt-x-name').value.trim();if(!n)return;const a=mx();a.push({name:n,phone:$('mt-x-phone').value.trim(),email:$('mt-x-mail').value.trim()});$('mt-extra-data').value=JSON.stringify(a);['mt-x-name','mt-x-phone','mt-x-mail'].forEach(i=>$(i).value='');if(typeof syncUniversalClearBtn==='function')syncUniversalClearBtn($('mt-x-name'));mxRender();};
 window.delMtgExtra=i=>{const a=mx();a.splice(i,1);$('mt-extra-data').value=JSON.stringify(a);mxRender();};
 const _om=window.openMeetingModal;window.openMeetingModal=function(id){const r=_om.apply(this,arguments);const m=meetings.find(x=>x.id===id);$('mt-extra-data').value=JSON.stringify((m&&m.participants)||[]);mxRender();return r;};
 const _cm=window.closeMeetingModal;window.closeMeetingModal=function(){const r=_cm.apply(this,arguments);$('mt-extra-data').value='[]';mxRender();return r;};
@@ -10575,6 +10575,15 @@ window.scanOffers=async manual=>{const todo=attachments.filter(a=>a.hasFile&&!(N
  await persistAttachments();renderAll();if(manual||n)showToast(`Cena načtena u ${n} z ${todo.length} příloh.`+(n<todo.length?' U zbytku se cena nenašla (sken nebo jiný formát), doplň ji ručně.':''));};
 setTimeout(()=>scanOffers(false),6000);setInterval(()=>scanOffers(false),90000);
 setInterval(()=>{const sel=$('attTypeSelect');if(sel&&!$('scan-btn')){const b=document.createElement('button');b.id='scan-btn';b.type='button';b.className='btn btn-sm';b.style.marginLeft='6px';b.textContent='🔍 Načíst ceny z příloh';b.onclick=()=>scanOffers(true);sel.parentNode.insertBefore(b,sel.nextSibling);}},1500);
+
+// napovídání z kontaktů u dalších účastníků (stejné jako u pole Kontakt / Účastník)
+function mxCombo(){if(typeof attachUniversalCombo!=='function'||!$('mt-x-name')||uComboRegistry.has('mt-x-name'))return;
+ attachUniversalCombo('mt-x-name','people',item=>{if(!item)return;let n='',ph='',em='';
+  if(item.kind==='rep'){n=item.contact?item.contact.name:item.repCode;if(item.contact){ph=item.contact.phone||'';em=item.contact.email||'';}}
+  else if(item.contact){n=item.contact.name||item.contact.org||'';ph=item.contact.phone||'';em=item.contact.email||'';}
+  $('mt-x-name').value=n;$('mt-x-phone').value=ph;$('mt-x-mail').value=em;syncUniversalClearBtn($('mt-x-name'));});
+ const w=$('mt-x-name').closest('.ucombo-wrap');if(w){w.style.flex='2';w.style.minWidth='150px';}}
+setInterval(mxCombo,1500);setTimeout(mxCombo,800);
 })();
 </script>
 </body>
