@@ -529,6 +529,7 @@
     <button class="btn" onclick="openBackupModal()">💾 Záloha</button>
     <button class="btn" onclick="openBackupModal()">📂 Obnovit</button>
     <button class="btn" onclick="crmThemeMenu()">🎨 Barvy</button>
+    <button class="btn" onclick="linkMenu()">🔗 Propojení</button>
   </div>
 </header>
 
@@ -570,9 +571,6 @@
   </button>
   <button class="tab-btn" id="tabBtn-stats" onclick="switchTab('stats')">
     📊 Statistiky & Konverze
-  </button>
-  <button class="tab-btn" id="tabBtn-hand" onclick="switchTab('hand')">
-    ✍️ Psané poznámky
   </button>
   <button class="tab-btn" id="tabBtn-calendar" onclick="switchTab('calendar')">
     📅 Kalendář <span class="tab-badge" id="badge-calendar">0</span>
@@ -1231,17 +1229,6 @@
   </div>
 
   <!-- TAB 6: CALENDAR -->
-  <div id="tab-hand" class="panel hidden">
-    <div class="box">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
-        <h3 style="margin:0;">✍️ Psané poznámky</h3>
-        <input id="hand-search" type="text" placeholder="Hledat podle názvu, zákazníka, obchodníka…" style="flex:1;min-width:160px;min-height:38px;" oninput="renderHandTab()">
-        <button type="button" class="btn btn-sm btn-primary" onclick="openHand(null,null)">+ Nová ruční poznámka</button>
-      </div>
-      <div id="hand-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;"></div>
-    </div>
-  </div>
-
   <div id="tab-calendar" class="panel hidden">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
       <div>
@@ -2649,7 +2636,7 @@ function esc(s) { return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;',
 function norm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
 
 function switchTab(tab) {
-  ['today', 'projects', 'customers', 'meetings', 'porady', 'attachments', 'manufacturers', 'reps', 'contacts', 'stats', 'hand', 'calendar'].forEach(t => {
+  ['today', 'projects', 'customers', 'meetings', 'porady', 'attachments', 'manufacturers', 'reps', 'contacts', 'stats', 'calendar'].forEach(t => {
     document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
     document.getElementById('tabBtn-' + t).classList.toggle('active', t === tab);
   });
@@ -2663,7 +2650,6 @@ function switchTab(tab) {
   if (tab === 'contacts') renderContacts();
   if (tab === 'stats') renderStats();
   if (tab === 'calendar') renderCalendar();
-  if (tab === 'hand') renderHandTab();
 }
 
 /* ================= MANUFACTURER MATCHING ================= */
@@ -10488,26 +10474,9 @@ async function loadWeather(){const b=$('wx-body'),L=LS('crm_wx_loc');if(!b||!L)r
  try{const j=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${L.lat}&longitude=${L.lon}&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=4`)).json(),c=j.current,d=j.daily;
   b.innerHTML=`<b>📍 ${esc(L.name)}</b> &nbsp; ${wi(c.weather_code)} <b>${Math.round(c.temperature_2m)} °C</b> • vítr ${Math.round(c.wind_speed_10m)} km/h<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;">`+d.time.map((t,i)=>`<span>${i?new Date(t).toLocaleDateString('cs-CZ',{weekday:'short'}):'Dnes'} ${wi(d.weather_code[i])} ${Math.round(d.temperature_2m_min[i])}/${Math.round(d.temperature_2m_max[i])} °C • ${d.precipitation_probability_max[i]??0} %</span>`).join('')+'</div>';
  }catch(e){b.textContent='Počasí se nepodařilo načíst (je iPad online?).';}}
-window.wxHere=()=>{const b=$('wx-body');if(!navigator.geolocation){if(b)b.textContent='Poloha není v tomto prohlížeči dostupná. Napiš město.';return;}
- if(b)b.textContent='📍 Zjišťuji polohu… (pokud iPad zobrazí dotaz, povol ji)';
- navigator.geolocation.getCurrentPosition(p=>{LS('crm_wx_loc',{name:'Moje poloha',lat:p.coords.latitude,lon:p.coords.longitude});loadWeather();},
-  er=>{if(b)b.textContent=er&&er.code===1?'Poloha není povolená. Povol ji v Nastavení → Soukromí a zabezpečení → Polohové služby → Safari (nebo webová appka) a zkus znovu, nebo napiš město.':er&&er.code===3?'Zjištění polohy trvalo příliš dlouho. Zkus to znovu nebo napiš město.':'Polohu se nepodařilo zjistit. Napiš město.';},
-  {enableHighAccuracy:false,timeout:12000,maximumAge:300000});};
+window.wxHere=()=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{LS('crm_wx_loc',{name:'Moje poloha',lat:p.coords.latitude,lon:p.coords.longitude});loadWeather();},()=>alert('Poloha není povolená. Povol ji v Nastavení → Safari → Poloha, nebo napiš město.')):alert('Poloha není dostupná.');
 window.wxSearch=async()=>{const n=($('wx-city')||{}).value;if(!n)return;try{const r=(await(await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=cs&name='+encodeURIComponent(n))).json()).results;
  if(!r||!r[0])return alert('Město nenalezeno.');LS('crm_wx_loc',{name:r[0].name,lat:r[0].latitude,lon:r[0].longitude});loadWeather();}catch(e){alert('Hledání selhalo (je iPad online?).');}};
-// našeptávač měst
-(function(){let t=null,seq=0;
- function box(){let d=document.getElementById('wx-sug');if(!d){const inp=document.getElementById('wx-city');if(!inp)return null;d=document.createElement('div');d.id='wx-sug';d.style.cssText='display:none;margin-top:6px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;overflow:hidden;';inp.closest('.box').insertBefore(d,document.getElementById('wx-body'));}return d;}
- function hide(){const d=document.getElementById('wx-sug');if(d){d.style.display='none';d.innerHTML='';}}
- document.addEventListener('input',e=>{if(!e.target||e.target.id!=='wx-city')return;const q=e.target.value.trim();clearTimeout(t);if(q.length<2){hide();return;}
-  t=setTimeout(async()=>{const my=++seq;try{const r=(await(await fetch('https://geocoding-api.open-meteo.com/v1/search?count=6&language=cs&name='+encodeURIComponent(q))).json()).results||[];if(my!==seq)return;const d=box();if(!d)return;
-   if(!r.length){d.style.display='block';d.innerHTML='<div style="padding:10px;color:#64748b;">Nic nenalezeno</div>';return;}
-   d.innerHTML='';r.forEach(x=>{const b=document.createElement('button');b.type='button';b.style.cssText='display:block;width:100%;text-align:left;padding:12px 14px;border:0;border-bottom:1px solid #e2e8f0;background:#fff;font-size:15px;';
-    b.textContent=[x.name,x.admin1,x.country_code].filter(Boolean).join(', ');
-    b.onclick=()=>{LS('crm_wx_loc',{name:x.name,lat:x.latitude,lon:x.longitude});const i=document.getElementById('wx-city');if(i)i.value='';hide();loadWeather();};d.appendChild(b);});d.style.display='block';
-  }catch(er){const d=box();if(d){d.style.display='block';d.innerHTML='<div style="padding:10px;color:#b91c1c;">Našeptávač nejde načíst (je iPad online?)</div>';}}},250);});
- document.addEventListener('click',e=>{if(!e.target.closest('#wx-sug')&&e.target.id!=='wx-city')hide();});
-})();
 addEventListener('load',()=>{loadWeather();setInterval(loadWeather,1800000);});
 // barvy
 const TH={'Modrá':['#1d4ed8','#f1f5f9','#dbeafe','#bfdbfe'],'Zelená':['#15803d','#f0fdf4','#dcfce7','#bbf7d0'],'Fialová':['#7e22ce','#faf5ff','#f3e8ff','#e9d5ff'],'Oranžová':['#c2410c','#fff7ed','#ffedd5','#fed7aa'],'Růžová':['#be185d','#fdf2f8','#fce7f3','#fbcfe8'],'Tyrkys':['#0f766e','#f0fdfa','#ccfbf1','#99f6e4'],'Grafit':['#334155','#e2e8f0','#cbd5e1','#94a3b8']};
@@ -10518,34 +10487,13 @@ window.crmThemeMenu=()=>{let m=$('theme-menu');if(m){m.remove();return;}m=docume
 applyTheme(LS('crm_theme')||'Modrá');
 // ruční poznámky
 let hw=null;
-// záložka Psané poznámky
-window.hwLocalISO=(d)=>{d=d?new Date(d):new Date();const z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'T'+z(d.getHours())+':'+z(d.getMinutes());};
-window.hwDateChanged=()=>{const n=$('hw-name'),d=$('hw-date');if(n&&d&&d.value&&/^Poznámka \d\d\.\d\d\.\d{4} \d\d:\d\d$/.test(n.value))n.value='Poznámka '+hwStamp(new Date(d.value));};
-window.hwFillLists=()=>{if(!window._hwL){const u=a=>Array.from(new Set(a.filter(Boolean))).sort((x,y)=>String(x).localeCompare(String(y),'cs')).map(v=>'<option value="'+esc(v)+'">').join('');
- window._hwL={proj:u(projects.map(p=>((p.kod?p.kod+' – ':'')+(p.stavba||'')).trim())),cust:u(projects.map(p=>p.zakaznik)),contact:u(contacts.map(c=>c.name)),mfg:u(manufacturers.map(m=>m.name)),rep:u(projects.map(p=>p.prodejce))};}
- ['proj','cust','contact','mfg','rep'].forEach(k=>{const d=$('hw-dl-'+k);if(d)d.innerHTML=window._hwL[k];});};
-window.hwStamp=(d)=>{d=d?new Date(d):new Date();const z=n=>String(n).padStart(2,'0');return z(d.getDate())+'.'+z(d.getMonth()+1)+'.'+d.getFullYear()+' '+z(d.getHours())+':'+z(d.getMinutes());};
-async function hwKeys(){try{const db=await openDB();return await new Promise((res,rej)=>{const r=db.transaction(STORE_NAME,'readonly').objectStore(STORE_NAME).getAllKeys();r.onsuccess=()=>res((r.result||[]).filter(k=>typeof k==='string'&&k.indexOf('hand_')===0));r.onerror=()=>rej(r.error);});}catch(e){return [];}}
-window.renderHandTab=async()=>{const L=$('hand-list');if(!L)return;const q=norm((($('hand-search')||{}).value)||'');const keys=await hwKeys();const items=[];
- for(const k of keys){const r=await dbGet(k);if(r)items.push({id:k.slice(5),name:r.name||'Poznámka bez názvu',t:r.when||r.updated||r.created||0,thumb:r.thumb,link:r.link||{}});}
- items.sort((a,b)=>b.t-a.t);const f=items.filter(i=>!q||norm(i.name+' '+Object.values(i.link).join(' ')).includes(q));
- if(!f.length){L.innerHTML='<div class="meta-line" style="grid-column:1/-1;">'+(items.length?'Nic nenalezeno.':'Zatím žádné psané poznámky. Ulož poznámku přes ✍️ Ručně nebo tlačítkem + Nová.')+'</div>';return;}
- L.innerHTML='';f.forEach(i=>{const c=document.createElement('div');c.style.cssText='border:1px solid #bfdbfe;border-radius:10px;padding:8px;background:#fff;display:flex;flex-direction:column;gap:6px;';
-  const im=document.createElement('img');im.src=i.thumb||'';im.style.cssText='width:100%;border:1px solid #e2e8f0;border-radius:6px;cursor:pointer;background:#fff;';im.onclick=()=>openHand(i.id);
-  const n=document.createElement('div');n.style.fontWeight='700';n.textContent=i.name;const d=document.createElement('div');d.className='meta-line';d.textContent=i.t?hwStamp(i.t):'bez data';
-  const row=document.createElement('div');row.style.cssText='display:flex;gap:6px;';const o=document.createElement('button');o.type='button';o.className='btn btn-sm';o.textContent='Otevřít / přejmenovat';o.onclick=()=>openHand(i.id);
-  const x=document.createElement('button');x.type='button';x.className='btn btn-sm';x.textContent='🗑';x.onclick=async()=>{if(confirm('Smazat poznámku „'+i.name+'“?')){await dbDelete('hand_'+i.id);renderHandTab();}};
-  const lk=document.createElement('div');lk.style.cssText='display:flex;gap:4px;flex-wrap:wrap;';[['proj','📁'],['cust','🏗'],['contact','👤'],['mfg','🏭'],['rep','💼']].forEach(([k,e])=>{if(i.link[k]){const b=document.createElement('span');b.className='badge';b.style.fontSize='11.5px';b.textContent=e+' '+i.link[k];lk.appendChild(b);}});
-  row.append(o,x);c.append(im,n,d,lk,row);L.appendChild(c);});};
-
 window.openHand=async(id,field)=>{const ov=document.createElement('div');ov.id='hw-ov';ov.style.cssText='position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;';
- ov.innerHTML=`<div style="background:#fff;width:96vw;height:92vh;border-radius:14px;display:flex;flex-direction:column;padding:10px;gap:8px;"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><b>✍️</b><input id="hw-name" type="text" placeholder="Název poznámky" style="min-width:220px;flex:1;max-width:420px;min-height:36px;">
+ ov.innerHTML=`<div style="background:#fff;width:96vw;height:92vh;border-radius:14px;display:flex;flex-direction:column;padding:10px;gap:8px;"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><b>✍️ Ruční poznámka</b>
  <button type="button" class="btn btn-sm" onclick="hwTool('#111827')">⚫</button><button type="button" class="btn btn-sm" onclick="hwTool('#1d4ed8')">🔵</button><button type="button" class="btn btn-sm" onclick="hwTool('#dc2626')">🔴</button><button type="button" class="btn btn-sm" onclick="hwTool('erase')">🧽 Guma</button><button type="button" class="btn btn-sm" onclick="hwUndo()">↩ Zpět</button><button type="button" class="btn btn-sm" onclick="hwClear()">🗑 Vše</button><span style="flex:1"></span><button type="button" class="btn btn-sm" onclick="hwClose()">Zrušit</button><button type="button" class="btn btn-sm btn-primary" onclick="hwSave()">💾 Uložit</button></div>
- <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><input id="hw-date" type="datetime-local" title="Datum a čas poznámky" style="min-height:36px;" onchange="hwDateChanged()"><input id="hw-proj" list="hw-dl-proj" placeholder="📁 Projekt (propojit)" style="flex:1;min-width:150px;min-height:36px;"><input id="hw-cust" list="hw-dl-cust" placeholder="🏗 Zákazník (propojit)" style="flex:1;min-width:150px;min-height:36px;"><input id="hw-contact" list="hw-dl-contact" placeholder="👤 Kontakt (propojit)" style="flex:1;min-width:150px;min-height:36px;"><input id="hw-mfg" list="hw-dl-mfg" placeholder="🏭 Výrobce (propojit)" style="flex:1;min-width:150px;min-height:36px;"><input id="hw-rep" list="hw-dl-rep" placeholder="💼 Obchodník (propojit)" style="flex:1;min-width:150px;min-height:36px;"><datalist id="hw-dl-rep"></datalist><datalist id="hw-dl-proj"></datalist><datalist id="hw-dl-cust"></datalist><datalist id="hw-dl-contact"></datalist><datalist id="hw-dl-mfg"></datalist></div>
  <div id="hw-wrap" style="flex:1;position:relative;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#fff repeating-linear-gradient(#fff 0,#fff 35px,#bfdbfe 35px,#bfdbfe 36px);"><canvas id="hw-cv" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;"></canvas></div></div>`;
- document.body.appendChild(ov);$('hw-name').value='Poznámka '+hwStamp();$('hw-date').value=hwLocalISO();hwFillLists();const cv=$('hw-cv'),w=$('hw-wrap'),dpr=devicePixelRatio||1;cv.width=w.clientWidth*dpr;cv.height=w.clientHeight*dpr;
+ document.body.appendChild(ov);const cv=$('hw-cv'),w=$('hw-wrap'),dpr=devicePixelRatio||1;cv.width=w.clientWidth*dpr;cv.height=w.clientHeight*dpr;
  const x=cv.getContext('2d');x.scale(dpr,dpr);x.lineCap='round';x.lineJoin='round';hw={id:id||('h'+Date.now().toString(36)),field,cv,x,tool:'#111827',undo:[],isNew:!id,dpr};
- if(id){const r=await dbGet('hand_'+id);if(r&&r.name)$('hw-name').value=r.name;if(r){const w=r.when||r.created||r.updated;if(w)$('hw-date').value=hwLocalISO(w);const L=r.link||{};$('hw-proj').value=L.proj||'';$('hw-cust').value=L.cust||'';$('hw-contact').value=L.contact||'';$('hw-mfg').value=L.mfg||'';$('hw-rep').value=L.rep||'';}if(r&&r.draw){const im=new Image();im.onload=()=>{x.save();x.setTransform(1,0,0,1,0,0);x.drawImage(im,0,0,cv.width,cv.height);x.restore();};im.src=r.draw;}}
+ if(id){const r=await dbGet('hand_'+id);if(r&&r.draw){const im=new Image();im.onload=()=>{x.save();x.setTransform(1,0,0,1,0,0);x.drawImage(im,0,0,cv.width,cv.height);x.restore();};im.src=r.draw;}}
  let down=false,lx=0,ly=0;const pt=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top];};
  cv.onpointerdown=e=>{e.preventDefault();cv.setPointerCapture(e.pointerId);hw.undo.push(x.getImageData(0,0,cv.width,cv.height));if(hw.undo.length>20)hw.undo.shift();down=true;[lx,ly]=pt(e);};
  cv.onpointermove=e=>{if(!down)return;const[a,b]=pt(e),er=hw.tool==='erase';x.globalCompositeOperation=er?'destination-out':'source-over';x.strokeStyle=er?'#000':hw.tool;x.lineWidth=er?24:(e.pointerType==='pen'?1+3*(e.pressure||.5):2.5);x.beginPath();x.moveTo(lx,ly);x.lineTo(a,b);x.stroke();lx=a;ly=b;};
@@ -10556,11 +10504,9 @@ window.hwClose=()=>{const o=$('hw-ov');if(o)o.remove();hw=null;};
 window.hwSave=async()=>{const{cv,id,field,isNew,dpr}=hw,f=document.createElement('canvas');f.width=cv.width;f.height=cv.height;const g=f.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,f.width,f.height);g.strokeStyle='#bfdbfe';
  for(let y=36*dpr;y<f.height;y+=36*dpr){g.beginPath();g.moveTo(0,y);g.lineTo(f.width,y);g.stroke();}g.drawImage(cv,0,0);
  const th=document.createElement('canvas');th.width=240;th.height=Math.round(240*f.height/f.width);th.getContext('2d').drawImage(f,0,0,th.width,th.height);
- const nm=(($('hw-name')||{}).value||'').trim()||('Poznámka '+hwStamp()),old=await dbGet('hand_'+id);
- const gv=i=>((($(i)||{}).value)||'').trim(),dv=gv('hw-date'),wh=dv&&!isNaN(new Date(dv))?new Date(dv).getTime():Date.now();
- await dbSet('hand_'+id,{name:nm,when:wh,link:{proj:gv('hw-proj'),cust:gv('hw-cust'),contact:gv('hw-contact'),mfg:gv('hw-mfg'),rep:gv('hw-rep')},created:(old&&old.created)||Date.now(),updated:Date.now(),draw:cv.toDataURL('image/png'),full:f.toDataURL('image/jpeg',.85),thumb:th.toDataURL('image/jpeg',.8)});
+ await dbSet('hand_'+id,{draw:cv.toDataURL('image/png'),full:f.toDataURL('image/jpeg',.85),thumb:th.toDataURL('image/jpeg',.8)});
  if(isNew&&field){(field._hw=field._hw||[]).push(id);hwChips(field);}
- hwClose();decorate(document.body);const th2=document.getElementById('tab-hand');if(th2&&!th2.classList.contains('hidden'))renderHandTab();};
+ hwClose();decorate(document.body);};
 function decorate(root){const TK=/\[(?:✍️#[\w-]+|🎧#[\w-]+\|[^\]]*)\]/,tw=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>TK.test(n.nodeValue)&&!n.parentNode.closest('textarea,script,style')?1:3}),ns=[];while(tw.nextNode())ns.push(tw.currentNode);
  for(const n of ns){const fr=document.createDocumentFragment();for(const p of n.nodeValue.split(/(\[(?:✍️#[\w-]+|🎧#[\w-]+\|[^\]]*)\])/)){const m=/^\[✍️#([\w-]+)\]$/.exec(p),q=/^\[🎧#([\w-]+)\|([^\]]*)\]$/.exec(p);
   if(m){const im=document.createElement('img');im.style.cssText='height:46px;border:1px solid #93c5fd;border-radius:6px;vertical-align:middle;cursor:pointer;margin:2px;background:#fff;';im.title='Ruční poznámka – klepni pro otevření';im.onclick=e=>{e.stopPropagation();openHand(m[1]);};dbGet('hand_'+m[1]).then(r=>{if(r)im.src=r.thumb;});fr.appendChild(im);}
@@ -10639,6 +10585,20 @@ function mxCombo(){if(typeof attachUniversalCombo!=='function'||!$('mt-x-name')|
   $('mt-x-name').value=n;$('mt-x-phone').value=ph;$('mt-x-mail').value=em;syncUniversalClearBtn($('mt-x-name'));});
  const w=$('mt-x-name').closest('.ucombo-wrap');if(w){w.style.flex='2';w.style.minWidth='150px';}}
 setInterval(mxCombo,1500);setTimeout(mxCombo,800);
+
+// --- propojení dvou CRM: sdílí se jen kontakty a zákazníci, jen na výslovný příkaz
+const BRAND='Moje CRM';
+async function dlFile(name,blob){const f=new File([blob],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:name});}catch(e){}return;}const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);}
+window.linkExport=async()=>{const d={app:'crm-link',v:1,from:BRAND,date:new Date().toISOString(),contacts,customerMeta};await dlFile('propojeni-'+BRAND.replace(/\W+/g,'-')+'-'+todayISO()+'.json',new Blob([JSON.stringify(d)],{type:'application/json'}));showToast('Připraveno: '+contacts.length+' kontaktů, '+Object.keys(customerMeta).length+' zákazníků.');};
+window.linkImport=()=>{const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{const f=i.files[0];if(!f)return;let d;try{d=JSON.parse(await f.text());}catch(e){return alert('Soubor nejde přečíst.');}
+ if(d.app!=='crm-link')return alert('Tohle není soubor z propojení CRM.');
+ const ex=new Map(contacts.map(c=>[c.id,c])),all=(d.contacts||[]).filter(c=>c&&c.id),newC=all.filter(c=>!ex.has(c.id)),sameC=all.filter(c=>ex.has(c.id)&&JSON.stringify(ex.get(c.id))!==JSON.stringify(c));
+ const cm=d.customerMeta||{},newK=Object.keys(cm).filter(k=>!(k in customerMeta)),sameK=Object.keys(cm).filter(k=>k in customerMeta&&JSON.stringify(customerMeta[k])!==JSON.stringify(cm[k]));
+ const ov=modal(`<h3 style="margin:0">🔗 Načtení z druhého CRM (${esc(d.from||'?')})</h3><div id="lk-sum">Nové kontakty: <b>${newC.length}</b> • Nové zákazníky: <b>${newK.length}</b><br>Změněné kontakty: <b>${sameC.length}</b> • Změněné zákazníky: <b>${sameK.length}</b></div><div class="meta-line">Bez tvého potvrzení se nic nepřepíše. Doporučuji před načtením udělat zálohu.</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;"><button type="button" class="btn" id="lk-no">Zrušit</button><button type="button" class="btn btn-primary" id="lk-new">Přidat jen nové</button><button type="button" class="btn btn-danger" id="lk-all">Přidat nové a přepsat změněné</button></div>`);
+ const run=async over=>{newC.forEach(c=>contacts.push(c));newK.forEach(k=>customerMeta[k]=cm[k]);if(over){sameC.forEach(c=>{const ix=contacts.findIndex(x=>x.id===c.id);if(ix>-1)contacts[ix]=c;});sameK.forEach(k=>customerMeta[k]=cm[k]);}
+  await persistContacts();await persistCustomerMeta();ov.remove();renderAll();showToast('Načteno z druhého CRM.');};
+ $('lk-no').onclick=()=>ov.remove();$('lk-new').onclick=()=>run(false);$('lk-all').onclick=()=>{if(confirm('Opravdu přepsat změněné kontakty a zákazníky?'))run(true);};};i.click();};
+window.linkMenu=()=>{const ov=modal(`<h3 style="margin:0">🔗 Propojení s druhým CRM</h3><div class="meta-line">Sdílejí se jen kontakty a zákazníci, a jen když to sám spustíš.</div><button type="button" class="btn btn-primary" id="lk-out">📤 Poslat kontakty a zákazníky do druhého CRM (uloží soubor)</button><button type="button" class="btn" id="lk-in">📥 Načíst kontakty a zákazníky z druhého CRM (vybrat soubor)</button><div style="text-align:right"><button type="button" class="btn" id="lk-x">Zavřít</button></div>`);$('lk-x').onclick=()=>ov.remove();$('lk-out').onclick=()=>{ov.remove();linkExport();};$('lk-in').onclick=()=>{ov.remove();linkImport();};};
 })();
 </script>
 </body>
