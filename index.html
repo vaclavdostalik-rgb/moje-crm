@@ -548,6 +548,12 @@
   <button class="tab-btn active" id="tabBtn-projects" onclick="switchTab('projects')">
     📋 Projekty <span class="tab-badge" id="badge-projects">0</span>
   </button>
+  <button class="tab-btn" id="tabBtn-pipeline" onclick="switchTab('pipeline')">
+    🧭 Pipeline <span class="tab-badge" id="badge-pipeline">0</span>
+  </button>
+  <button class="tab-btn" id="tabBtn-mgr" onclick="switchTab('mgr')">
+    📊 Kontrola obchodníků
+  </button>
   <button class="tab-btn" id="tabBtn-customers" onclick="switchTab('customers')">
     🏗 Zákazníci <span class="tab-badge" id="badge-customers">0</span>
   </button>
@@ -580,6 +586,8 @@
 <div class="container">
   <!-- TAB 0: TODAY & TO-DO (RANNÍ PŘEHLED + JEDNOTNÉ ÚKOLY) -->
   <div id="tab-today" class="panel hidden">
+    <div class="meta-line" style="margin:0 0 6px;color:#7c3aed;font-weight:700">Verze 5.12. 23:30 · Pipeline vedle Projektů</div>
+    <div id="bizToday"></div>
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
       <div>
         <h2 style="margin:0; font-size:19px;" id="todayGreeting">☀️ Dnes k řešení & Jednotné úkoly</h2>
@@ -1129,6 +1137,8 @@
   </div>
 
   <!-- TAB: STATISTIKY & KONVERZE -->
+  <div id="tab-pipeline" class="panel hidden"></div>
+  <div id="tab-mgr" class="panel hidden"></div>
   <div id="tab-stats" class="panel hidden">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
       <div>
@@ -1615,6 +1625,9 @@
             <option value="Prohraná">Prohraná</option>
           </select>
         </div>
+        <div class="field"><label>Fáze obchodu</label><select id="f-faze"></select></div>
+        <div class="field"><label>Další krok</label><input type="text" id="f-krok" placeholder="Co a s kým se má stát (termín níže)"></div>
+        <div class="field"><label>Proč obchod padl</label><select id="f-prohra"></select></div>
         <div class="field"><label>Částka nabídky (Kč)</label><input type="number" step="0.01" id="f-castka"></div>
         <div class="field"><label>HT (Kč)</label><input type="number" step="0.01" id="f-ht"></div>
         <div class="field"><label>Datum</label><input type="date" id="f-datum"></div>
@@ -2631,12 +2644,12 @@ function fmtDate(d) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d);
   return m ? `${m[3]}.${m[2]}.${m[1]}` : d;
 }
-function todayISO() { return new Date().toISOString().slice(0,10); }
+function todayISO() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
 function esc(s) { return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function norm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
 
 function switchTab(tab) {
-  ['today', 'projects', 'customers', 'meetings', 'porady', 'attachments', 'manufacturers', 'reps', 'contacts', 'stats', 'calendar'].forEach(t => {
+  ['today', 'projects', 'customers', 'meetings', 'porady', 'attachments', 'manufacturers', 'reps', 'contacts', 'pipeline', 'mgr', 'stats', 'calendar'].forEach(t => {
     document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
     document.getElementById('tabBtn-' + t).classList.toggle('active', t === tab);
   });
@@ -2648,6 +2661,8 @@ function switchTab(tab) {
   if (tab === 'manufacturers') renderManufacturers();
   if (tab === 'reps') renderReps();
   if (tab === 'contacts') renderContacts();
+  if (tab === 'pipeline') renderPipeline();
+  if (tab === 'mgr') renderMgr();
   if (tab === 'stats') renderStats();
   if (tab === 'calendar') renderCalendar();
 }
@@ -6442,23 +6457,23 @@ function renderToday() {
 
   // KPI cards
   kpiEl.innerHTML = `
-    <div class="kpi-card">
-      <div class="kpi-label">🤝 Schůzky (dnes / 7 d.)</div>
+    <div class="kpi-card kpi-go" role="button" tabindex="0" onclick="kpiGo('todayMeetingsList')" title="Klepni pro zobrazení">
+      <div class="kpi-label">🤝 Schůzky (dnes / 7 d.) <span class="kpi-arrow">›</span></div>
       <div class="kpi-val" style="color:var(--teal);">${todayTomorrowMtgs} <span style="font-size:13px; color:var(--muted); font-weight:600;">/ ${nearMeetings.length} týden</span></div>
       <div class="kpi-sub">Naplánovaná jednání</div>
     </div>
-    <div class="kpi-card">
-      <div class="kpi-label">📅 Termíny projektů</div>
+    <div class="kpi-card kpi-go" role="button" tabindex="0" onclick="kpiGo('todayFollowupsList')" title="Klepni pro zobrazení">
+      <div class="kpi-label">📅 Termíny projektů <span class="kpi-arrow">›</span></div>
       <div class="kpi-val" style="color:${overdueFollowups ? 'var(--danger)' : 'var(--primary)'};">${overdueFollowups} <span style="font-size:13px; color:var(--muted); font-weight:600;">/ ${nearFollowups.length} týden</span></div>
       <div class="kpi-sub">${overdueFollowups ? 'K vyřízení dnes / po termínu' : 'Vše v termínu'}</div>
     </div>
-    <div class="kpi-card">
-      <div class="kpi-label">⏰ Končící nabídky</div>
+    <div class="kpi-card kpi-go" role="button" tabindex="0" onclick="kpiGo('todayExpiringList')" title="Klepni pro zobrazení">
+      <div class="kpi-label">⏰ Končící nabídky <span class="kpi-arrow">›</span></div>
       <div class="kpi-val" style="color:${expiringAtts.length ? 'var(--warning)' : 'var(--success)'};">${expiringAtts.length}</div>
       <div class="kpi-sub">Do 7 dnů nebo po platnosti</div>
     </div>
-    <div class="kpi-card">
-      <div class="kpi-label">✅ Otevřené úkoly</div>
+    <div class="kpi-card kpi-go" role="button" tabindex="0" onclick="kpiGo('unifiedTodoList')" title="Klepni pro zobrazení">
+      <div class="kpi-label">✅ Otevřené úkoly <span class="kpi-arrow">›</span></div>
       <div class="kpi-val" style="color:var(--primary);">${openTodos.length}</div>
       <div class="kpi-sub">Vlastní + schůzky + porady</div>
     </div>
@@ -7875,6 +7890,7 @@ function renderCustomers() {
         ${renderLastEntityNotePreview('firm', f.name)}
         <div class="card-actions" onclick="event.stopPropagation()">
           <button class="btn btn-sm btn-primary" onclick="jumpToFirmProjects('${safeNameJs}')">📋 Projekty (${f.count})</button>
+          <button class="btn btn-sm" onclick="openCust360('${safeNameJs}')">📈 360°</button>
           ${webInfo
             ? `<a class="btn btn-sm" href="${esc(webInfo.url)}" target="_blank" rel="noopener">🌐 Web</a>`
             : `<a class="btn btn-sm" href="https://www.google.com/search?q=${encodeURIComponent(f.name)}" target="_blank" rel="noopener">🔎 Najít web</a>`
@@ -8322,7 +8338,7 @@ function openProjectModal(id) {
   document.getElementById('m-nabidka-meta').textContent = `${p.nabidka} • Středisko ${p.stredisko || '—'}`;
   document.getElementById('deleteProjBtn').classList.remove('hidden');
 
-  const fields = ['zakaznik','stavba','gd','nabidka','status','castka','ht','datum','platnost','stredisko','reditel','poridil','prodejce','kod','kampan','duvod','poznamka','email','telefon','termin'];
+  const fields = ['zakaznik','stavba','gd','nabidka','status','castka','ht','datum','platnost','stredisko','reditel','poridil','prodejce','kod','kampan','duvod','poznamka','email','telefon','termin','faze','krok','prohra'];
   fields.forEach(k => { const el = document.getElementById('f-' + k); if (el) { el.value = p[k] ?? ''; syncUniversalClearBtn(el); } });
   document.getElementById('quickNoteInput').value = '';
   renderProjectMeetingsSection(p.id);
@@ -8428,7 +8444,7 @@ function openNewProjectModal() {
   document.getElementById('m-title').textContent = 'Nový projekt / nabídka';
   document.getElementById('m-nabidka-meta').textContent = 'Nový záznam';
   document.getElementById('deleteProjBtn').classList.add('hidden');
-  ['zakaznik','stavba','gd','nabidka','castka','ht','platnost','stredisko','reditel','poridil','prodejce','kod','kampan','duvod','poznamka','email','telefon','termin'].forEach(k => { const el = document.getElementById('f-' + k); el.value = ''; syncUniversalClearBtn(el); });
+  ['zakaznik','stavba','gd','nabidka','castka','ht','platnost','stredisko','reditel','poridil','prodejce','kod','kampan','duvod','poznamka','email','telefon','termin','faze','krok','prohra'].forEach(k => { const el = document.getElementById('f-' + k); el.value = ''; syncUniversalClearBtn(el); });
   document.getElementById('f-status').value = 'Aktivní';
   document.getElementById('f-datum').value = todayISO();
   document.getElementById('f-poridil').value = 'DOSTALIK';
@@ -8493,8 +8509,13 @@ async function saveCurrentProject() {
     email: document.getElementById('f-email').value.trim(),
     telefon: document.getElementById('f-telefon').value.trim(),
     termin: document.getElementById('f-termin').value,
+    faze: document.getElementById('f-faze').value,
+    krok: document.getElementById('f-krok').value.trim(),
+    prohra: document.getElementById('f-prohra').value,
     vyrobci: [...editingProjectMfgs]
   };
+  if (['Prohraná','Nerealizovaná'].includes(data.status) && !data.prohra && !data.duvod) { alert('U prohraného obchodu vyber, proč padl (pole „Proč obchod padl“), nebo vyplň Důvod.'); return; }
+  if (window.crmFazeSync) crmFazeSync(data);
   data.vyrobci = detectManufacturersForProject(data);
 
   if (editingProjectId) {
@@ -9821,7 +9842,7 @@ function renderCalendar() {
 /* ================= EXCEL / CSV IMPORT & EXPORT ================= */
 function excelDateToISO(v) {
   if (!v) return '';
-  if (v instanceof Date && !isNaN(v)) return v.toISOString().slice(0,10);
+  if (v instanceof Date && !isNaN(v)) { const d = new Date(v.getTime() + 12 * 3600 * 1000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
   if (typeof v === 'number' && v > 20000) return new Date(Math.round((v - 25569) * 86400 * 1000)).toISOString().slice(0,10);
   const s = String(v).trim();
   const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(s);
@@ -9892,7 +9913,10 @@ function handleSpreadsheetImport(ev) {
         const mergedNote = mergeProjectNotes(existing.poznamka || '', excelNote);
         const excelMfgs = String(r[col('Výrobci')] || '').split(',').map(x => x.trim()).filter(Boolean);
 
+        const xlsStatus = String(r[col('Status')] || 'Aktivní').trim() || 'Aktivní';
+        const crmDecided = isExisting && (existing.faze || existing.prohra) && ['Vyhraná','Prohraná','Nerealizovaná'].includes(existing.status);
         const item = {
+          ...existing, /* zachová pipeline: fáze, další krok, historie, důvod prohry, poslední aktivita… */
           id: existing.id || nab || ('IMP-' + i),
           stredisko: String(r[col('Středisko')] || '').trim(),
           reditel: String(r[col('Regionální ředitel')] || '').trim(),
@@ -9904,13 +9928,13 @@ function handleSpreadsheetImport(ev) {
           stavba: String(r[col('Název příjemce 2')] || '').trim(),
           gd: existing.gd || String(r[col('GD (Generální dodavatel)')] || r[col('GD')] || '').trim(),
           kampan: String(r[col('Číslo kampaně')] || '').trim(),
-          status: String(r[col('Status')] || 'Aktivní').trim() || 'Aktivní',
+          status: (crmDecided && xlsStatus === 'Aktivní') ? existing.status : xlsStatus,
           datum: excelDateToISO(r[col('Datum')]),
           platnost: excelDateToISO(r[col('Datum platnosti nabídky')]),
           duvod: String(r[col('Důvod')] || '').trim(),
           poznamka: mergedNote,
           castka: parseFloat(r[col('Částka nabídky')]) || 0,
-          ht: parseFloat(r[col('HT')]) || 0,
+          ht: parseFloat(r[col('HT')]) || existing.ht || 0,
           email: existing.email || String(r[col('E-mail')] || '').trim(),
           telefon: existing.telefon || String(r[col('Telefon')] || '').trim(),
           termin: existing.termin || excelDateToISO(r[col('Termín kroku')]),
@@ -10600,6 +10624,253 @@ window.linkImport=()=>{const i=document.createElement('input');i.type='file';i.a
  $('lk-no').onclick=()=>ov.remove();$('lk-new').onclick=()=>run(false);$('lk-all').onclick=()=>{if(confirm('Opravdu přepsat změněné kontakty a zákazníky?'))run(true);};};i.click();};
 window.linkMenu=()=>{const ov=modal(`<h3 style="margin:0">🔗 Propojení s druhým CRM</h3><div class="meta-line">Sdílejí se jen kontakty a zákazníci, a jen když to sám spustíš.</div><button type="button" class="btn btn-primary" id="lk-out">📤 Poslat kontakty a zákazníky do druhého CRM (uloží soubor)</button><button type="button" class="btn" id="lk-in">📥 Načíst kontakty a zákazníky z druhého CRM (vybrat soubor)</button><div style="text-align:right"><button type="button" class="btn" id="lk-x">Zavřít</button></div>`);$('lk-x').onclick=()=>ov.remove();$('lk-out').onclick=()=>{ov.remove();linkExport();};$('lk-in').onclick=()=>{ov.remove();linkImport();};};
 })();
+
+/* ================= MANAŽERSKÁ KONTROLA: PIPELINE, OBCHODNÍCI, ZÁKAZNÍK 360 ================= */
+(function(){
+ const FZ=[['Lead',5],['Kontaktován',10],['Schůzka',25],['Nabídka odeslána',40],['Vyjednávání',60],['Vyhráno',100]];
+ const REASONS=['Cena','Vybral konkurenci','Nemá rozpočet / odložil','Nemá zájem','Technické / nevhodné řešení','Nedostupný / bez reakce','Jiný důvod'];
+ const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const n=v=>{const x=parseFloat(String(v==null?'':v).replace(/\s/g,'').replace(',','.'));return isFinite(x)?x:0;};
+ const kc=v=>Math.round(v).toLocaleString('cs-CZ')+' Kč';
+ const dcz=s=>{try{return s?new Date(s).toLocaleDateString('cs-CZ'):'';}catch(e){return '';}};
+ const nm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/(^|\s)(s\.\s?r\.\s?o\.?|a\.\s?s\.?|k\.\s?s\.?|spol\.|sro|as)(?=\s|$)/g,' ').replace(/[^a-z0-9]/g,'');
+ const rank=f=>FZ.findIndex(x=>x[0]===f);
+ const lost=p=>['Prohraná','Nerealizovaná'].includes(p.status);
+ const won=p=>p.status==='Vyhraná'||p.faze==='Vyhráno';
+ const P=()=>window.projects||projects;
+ function fz(p){if(lost(p))return 'Prohráno';if(p.status==='Vyhraná')return 'Vyhráno';if(p.faze&&rank(p.faze)>=0&&p.faze!=='Vyhráno')return p.faze;return n(p.castka)>0?'Nabídka odeslána':'Lead';}
+ const repKey=p=>String(p.prodejce||'').trim();
+ function repName(code){if(!code)return '(bez obchodníka)';try{const c=getContactForRep(code);return c&&c.name?c.name:code;}catch(e){return code;}}
+ const minC=()=>{const v=parseInt(localStorage.getItem('prodoma_min_castka')||'100000',10);return isFinite(v)?v:100000;};
+ const daysAgo=d=>d?Math.round((new Date(todayISO())-new Date(d))/864e5):null;
+ const isOpen=p=>!lost(p)&&!won(p);
+ const big=p=>n(p.castka)>=minC();
+ window.crmFaze=fz;window.crmFazeList=FZ;window.crmReasons=REASONS;
+ /* ----- naplnění polí v modalu ----- */
+ function fillSelects(){const a=document.getElementById('f-faze');if(a&&!a.options.length)a.innerHTML='<option value="">(podle statusu)</option>'+FZ.map(f=>`<option>${f[0]}</option>`).join('');
+  const b=document.getElementById('f-prohra');if(b&&!b.options.length)b.innerHTML='<option value="">—</option>'+REASONS.map(r=>`<option>${r}</option>`).join('');}
+ fillSelects();
+ window.crmFazeSync=data=>{if(data.faze==='Vyhráno'&&data.status==='Aktivní')data.status='Vyhraná';if(data.status==='Vyhraná'&&data.faze&&data.faze!=='Vyhráno')data.faze='Vyhráno';};
+ window.crmSetFaze=async(pid,faze)=>{const p=P().find(x=>x.id===pid);if(!p)return;p.faze=faze;if(faze==='Vyhráno')p.status='Vyhraná';else if(p.status==='Vyhraná')p.status='Aktivní';p.lastActivity=todayISO();await persistProjects();renderAll();if(!document.getElementById('tab-pipeline').classList.contains('hidden'))renderPipeline();};
+ /* ----- pipeline v2 (nástěnka + seznam, filtry, tažení prstem, další krok, hnijící obchody) ----- */
+ const PK='prodoma_pipe';
+ const ps=Object.assign({rep:'',per:'12m',min:0,q:'',only:'',sort:'val',view:'board',rot:21},(()=>{try{return JSON.parse(localStorage.getItem(PK)||'{}');}catch(e){return {};}})());
+ const psSave=()=>{try{localStorage.setItem(PK,JSON.stringify(ps));}catch(e){}};
+ const STEP=25,shown={};let listN=150;
+ const prob=f=>((FZ[rank(f)]||[0,0])[1])/100;
+ const lastAct=p=>[p.lastActivity,p.datum].filter(Boolean).sort().pop()||'';
+ const inStage=p=>{const L=Array.isArray(p.fazeLog)?p.fazeLog:[],l=L[L.length-1];return daysAgo((l&&l.d)||p.datum||p.lastActivity);};
+ const rotLvl=p=>{if(won(p))return 0;const a=daysAgo(lastAct(p));if(a===null)return 0;return a>=ps.rot*2?2:a>=ps.rot?1:0;};
+ const flags=(p,td)=>({over:!!(p.termin&&p.termin<td),nostep:!p.krok&&!p.termin,rot:rotLvl(p)>0,exp:!!(p.platnost&&p.platnost<td)});
+ const perFrom=()=>{const d=new Date();if(ps.per==='year')return d.getFullYear()+'-01-01';if(ps.per==='3m')d.setMonth(d.getMonth()-3);else if(ps.per==='6m')d.setMonth(d.getMonth()-6);else if(ps.per==='12m')d.setFullYear(d.getFullYear()-1);else return '';return d.toISOString().slice(0,10);};
+ const addDays=k=>{const d=new Date();d.setDate(d.getDate()+k);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+ const SORTS={val:(a,b)=>n(b.castka)-n(a.castka),old:(a,b)=>lastAct(a).localeCompare(lastAct(b)),step:(a,b)=>(a.termin||'9999').localeCompare(b.termin||'9999'),new:(a,b)=>String(b.datum||'').localeCompare(String(a.datum||''))};
+ const byId=id=>P().find(x=>String(x.id)===String(id));
+ const cid=el=>{const c=el&&el.closest('[data-id]');return c?c.getAttribute('data-id'):'';};
+ if(!document.getElementById('pipe-css')){const s=document.createElement('style');s.id='pipe-css';s.textContent=`
+ .pipe-card{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:grab;transition:box-shadow .15s}
+ .pipe-card:active{box-shadow:0 4px 14px rgba(15,23,42,.12)}
+ .pipe-col.drop{outline:3px dashed var(--primary);outline-offset:-3px;background:var(--primary-light)!important}
+ .pipe-chip{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:6px 12px;font-size:13.5px;font-weight:700;min-height:36px;cursor:pointer}
+ .pipe-chip.on{background:var(--primary);border-color:var(--primary);color:#fff}
+ .pipe-in{width:auto!important;flex:1 1 150px;min-height:40px;border:1px solid #cbd5e1;border-radius:8px;padding:4px 10px;font-size:16px;background:#fff}
+ .pipe-kpi{flex:1;min-width:150px;padding:10px 14px}
+ .pipe-kpi small{display:block;font-size:11.5px;color:#64748b;font-weight:800;letter-spacing:.03em}
+ .pipe-kpi b{font-size:19px}
+ .pipe-tag{display:inline-block;font-size:11.5px;font-weight:700;border-radius:6px;padding:1px 6px;margin:3px 4px 0 0}
+ #pipe-lostzone{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9800;background:#fee2e2;color:#b91c1c;border:3px dashed #f87171;border-radius:16px;padding:18px 40px;font-weight:800;font-size:17px;display:none}
+ #pipe-lostzone.drop{background:#b91c1c;color:#fff}
+ .pipe-tbl td,.pipe-tbl th{padding:8px 6px;border-top:1px solid #f1f5f9;font-size:14px;text-align:left;vertical-align:top}
+ .pipe-tbl th{font-size:12px;color:#64748b;border-top:0;white-space:nowrap}`;document.head.appendChild(s);}
+ window.pipeSet=(k,v)=>{ps[k]=v;psSave();Object.keys(shown).forEach(x=>delete shown[x]);listN=150;renderPipeline();};
+ let qT;window.pipeQ=v=>{clearTimeout(qT);qT=setTimeout(()=>pipeSet('q',v),350);};
+ window.pipeMore=f=>{shown[f]=(shown[f]||STEP)+STEP;renderPipeline();};
+ window.pipeListMore=()=>{listN+=150;renderPipeline();};
+ function base(){const from=perFrom(),q=String(ps.q||'').trim().toLowerCase(),td=todayISO();
+  return P().filter(p=>{if(lost(p))return false;if(ps.rep&&repKey(p)!==ps.rep)return false;
+   if(from&&lastAct(p)&&lastAct(p)<from)return false;if(ps.min&&n(p.castka)<ps.min)return false;
+   if(q&&!`${p.zakaznik||''} ${p.stavba||''} ${p.nabidka||''} ${p.gd||''} ${p.krok||''}`.toLowerCase().includes(q))return false;return true;});}
+ function onlyOk(p,td){if(!ps.only)return true;if(won(p))return false;const f=flags(p,td);return ps.only==='problem'?(f.over||f.nostep||f.rot||f.exp):!!f[ps.only];}
+ function stepLine(p,td){if(won(p))return `<div style="margin-top:6px;font-size:13px;color:#15803d;font-weight:700">✅ Vyhráno${n(p.ht)?' · HT '+kc(n(p.ht)):''}</div>`;
+  if(p.krok||p.termin){const over=p.termin&&p.termin<td,today=p.termin===td;return `<div style="margin-top:6px;font-size:13px;color:${over?'#b91c1c':today?'#b45309':'#334155'};font-weight:${over||today?700:500}">➜ ${E(p.krok||'krok bez popisu')}${p.termin?' · '+(today?'DNES':E(dcz(p.termin)))+(over?' (po termínu)':''):''}</div>`;}
+  return `<div style="margin-top:6px;font-size:13px;color:${big(p)?'#b45309':'#94a3b8'};font-weight:700">⚠️ Chybí další krok</div>`;}
+ function card(p,f,td){const fl=flags(p,td),r=rotLvl(p),i=rank(f),ago=daysAgo(lastAct(p)),ds=inStage(p),bc=r===2?'#dc2626':r===1?'#f59e0b':won(p)?'#22c55e':'#e2e8f0';
+  return `<div class="card pipe-card" data-id="${E(p.id)}" onclick="pipeOpen(event,this)" style="background:#fff;border-radius:12px;padding:10px;margin-bottom:8px;border:1px solid #e2e8f0;border-left:5px solid ${bc}">
+   <div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start"><b style="font-size:14px">${E(p.zakaznik||'(bez zákazníka)')}</b>${n(p.castka)?`<b style="white-space:nowrap;font-size:14px">${kc(n(p.castka))}</b>`:''}</div>
+   ${p.stavba?`<div style="font-size:12.5px;color:#64748b">${E(String(p.stavba).slice(0,80))}</div>`:''}
+   <div style="font-size:12px;color:#475569;margin-top:2px">👔 ${E(repName(repKey(p)))}${p.nabidka?' · '+E(p.nabidka):''}</div>
+   ${stepLine(p,td)}
+   <div>${!won(p)&&fl.exp?`<span class="pipe-tag" style="background:#fef3c7;color:#b45309">⏰ nabídka po platnosti</span>`:''}${r?`<span class="pipe-tag" style="background:${r===2?'#fee2e2':'#ffedd5'};color:${r===2?'#b91c1c':'#c2410c'}">🕸 ${ago} dní bez aktivity</span>`:''}${!won(p)&&ds!==null&&ds>0?`<span class="pipe-tag" style="background:#f1f5f9;color:#64748b">${ds} d ve fázi</span>`:''}</div>
+   <div style="display:flex;gap:4px;margin-top:8px;flex-wrap:wrap">
+    <button type="button" class="btn btn-sm" ${i>0?'':'disabled style="opacity:.35"'} onclick="pipeMove(this,-1)" title="O fázi zpět">◀</button>
+    <button type="button" class="btn btn-sm" ${i<FZ.length-1?'':'disabled style="opacity:.35"'} onclick="pipeMove(this,1)" title="O fázi dál">▶</button>
+    ${won(p)?'':`<button type="button" class="btn btn-sm" onclick="pipeStep(cidOf(this))">📅 Krok</button><button type="button" class="btn btn-sm" style="color:#15803d" onclick="pipeWon(cidOf(this))">✅</button><button type="button" class="btn btn-sm" style="color:#b91c1c" onclick="pipeLoss(cidOf(this))">✖</button>`}
+   </div></div>`;}
+ window.cidOf=cid;
+ window.pipeOpen=(e,el)=>{if(e.target.closest('button')||Date.now()-dragEnd<450)return;openProjectModal(cid(el));};
+ window.renderPipeline=()=>{
+  const el=document.getElementById('tab-pipeline');if(!el)return;const td=todayISO(),all=P(),reps=[...new Set(all.map(repKey))].sort((a,b)=>repName(a).localeCompare(repName(b),'cs'));
+  const bs=base(),open=bs.filter(isOpen),act=bs.filter(p=>onlyOk(p,td)),from=perFrom();
+  const cnt={over:0,nostep:0,rot:0,exp:0,problem:0};open.forEach(p=>{const f=flags(p,td);let any=false;for(const k of ['over','nostep','rot','exp'])if(f[k]){cnt[k]++;any=true;}if(any)cnt.problem++;});
+  const sumO=open.reduce((a,p)=>a+n(p.castka),0),sumW=open.reduce((a,p)=>a+n(p.castka)*prob(fz(p)),0);
+  const inPer=p=>!from||String(p.datum||p.lastActivity||'')>=from,repOk=p=>!ps.rep||repKey(p)===ps.rep;
+  const wonL=all.filter(p=>won(p)&&repOk(p)&&inPer(p)),lostL=all.filter(p=>lost(p)&&repOk(p)&&inPer(p)),wonV=wonL.reduce((a,p)=>a+(n(p.ht)||n(p.castka)),0);
+  const b=document.getElementById('badge-pipeline');if(b)b.textContent=all.filter(isOpen).length;
+  const qf=document.activeElement&&document.activeElement.id==='pipe-q';
+  const chip=(k,l)=>`<button type="button" class="pipe-chip ${ps.only===k?'on':''}" onclick="pipeSet('only','${k}')">${l}</button>`;
+  const opt=(v,l,cur)=>`<option value="${v}" ${String(cur)===String(v)?'selected':''}>${l}</option>`;
+  let body='';
+  if(ps.view==='list'){const L=act.slice().sort(SORTS[ps.sort]||SORTS.val);
+   body=`<div class="card" style="padding:6px;overflow-x:auto"><table class="pipe-tbl" style="width:100%;border-collapse:collapse"><thead><tr><th>Zákazník / stavba</th><th>Fáze</th><th style="text-align:right">Částka</th><th>Obchodník</th><th>Další krok</th><th>Bez aktivity</th></tr></thead><tbody>
+   ${L.slice(0,listN).map(p=>{const f=fz(p),r=rotLvl(p),ago=daysAgo(lastAct(p));return `<tr data-id="${E(p.id)}" style="cursor:pointer" onclick="if(!event.target.closest('select,button'))openProjectModal(cidOf(this))"><td><b>${E(p.zakaznik||'')}</b>${p.stavba?`<div class="meta-line">${E(String(p.stavba).slice(0,60))}</div>`:''}</td>
+    <td><select class="pipe-in" style="min-height:34px;font-size:14px" onchange="crmSetFaze(cidOf(this),this.value)">${FZ.map(([x])=>opt(x,x,f)).join('')}</select></td>
+    <td style="text-align:right;white-space:nowrap;font-weight:700">${n(p.castka)?kc(n(p.castka)):'—'}</td><td>${E(repName(repKey(p)))}</td><td>${stepLine(p,td).replace('margin-top:6px;','')}</td>
+    <td style="white-space:nowrap;color:${r===2?'#b91c1c':r===1?'#c2410c':'#64748b'};font-weight:${r?700:400}">${ago===null?'—':ago+' dní'}</td></tr>`;}).join('')||'<tr><td colspan="6" class="meta-line">Nic neodpovídá filtrům.</td></tr>'}</tbody></table>
+   ${L.length>listN?`<div style="text-align:center;padding:8px"><button type="button" class="btn btn-sm" onclick="pipeListMore()">Zobrazit dalších (${L.length-listN})</button></div>`:''}</div>`;}
+  else{const tot=act.filter(isOpen).reduce((a,p)=>a+n(p.castka),0)||1;
+   body=`<div id="pipe-board" style="display:flex;gap:10px;overflow-x:auto;padding-bottom:12px;align-items:flex-start;-webkit-overflow-scrolling:touch">${FZ.map(([f,pr])=>{const L=act.filter(p=>fz(p)===f).sort(SORTS[ps.sort]||SORTS.val),lim=shown[f]||STEP,sum=L.reduce((a,p)=>a+n(f==='Vyhráno'?(p.ht||p.castka):p.castka),0);
+    return `<div class="pipe-col" data-stage="${E(f)}" style="min-width:270px;width:270px;background:#f1f5f9;border-radius:14px;padding:8px;flex:none">
+     <div style="padding:4px 6px 8px"><div style="display:flex;justify-content:space-between;font-weight:800"><span>${E(f)}</span><span style="color:#64748b;font-weight:700">${L.length}</span></div>
+     <div style="font-size:12.5px;color:#475569">${kc(sum)}${f!=='Vyhráno'?` · ${pr} % → ${kc(sum*pr/100)}`:''}</div>
+     ${f!=='Vyhráno'?`<div style="height:4px;background:#e2e8f0;border-radius:4px;margin-top:5px"><div style="height:4px;border-radius:4px;background:var(--primary);width:${Math.min(100,Math.round(sum/tot*100))}%"></div></div>`:''}</div>
+     ${L.slice(0,lim).map(p=>card(p,f,td)).join('')||'<div class="meta-line" style="text-align:center;padding:14px 4px">Sem přetáhni obchod</div>'}
+     ${L.length>lim?`<button type="button" class="btn btn-sm" style="width:100%" onclick="pipeMore('${E(f)}')">Zobrazit dalších ${Math.min(STEP,L.length-lim)} z ${L.length-lim}</button>`:''}</div>`;}).join('')}</div>`;}
+  el.innerHTML=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><h2 style="margin:0;flex:1;min-width:160px">🧭 Pipeline</h2>
+   <button type="button" class="pipe-chip ${ps.view!=='list'?'on':''}" onclick="pipeSet('view','board')">▦ Nástěnka</button><button type="button" class="pipe-chip ${ps.view==='list'?'on':''}" onclick="pipeSet('view','list')">☰ Seznam</button>
+   <button type="button" class="btn btn-primary btn-sm" onclick="openNewProjectModal()">+ Obchod</button></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+   <input id="pipe-q" class="pipe-in" type="search" placeholder="🔍 Zákazník, stavba, nabídka…" value="${E(ps.q||'')}" oninput="pipeQ(this.value)" style="flex:2;min-width:200px">
+   <select class="pipe-in" onchange="pipeSet('rep',this.value)">${opt('','Všichni obchodníci',ps.rep)}${reps.map(r=>opt(E(r),E(repName(r)),ps.rep)).join('')}</select>
+   <select class="pipe-in" onchange="pipeSet('per',this.value)" title="Obchody s aktivitou nebo nabídkou v období">${opt('3m','Aktivní 3 měsíce',ps.per)}${opt('6m','Aktivní 6 měsíců',ps.per)}${opt('12m','Aktivní 12 měsíců',ps.per)}${opt('year','Letos',ps.per)}${opt('all','Vše (i staré)',ps.per)}</select>
+   <select class="pipe-in" onchange="pipeSet('min',+this.value)">${opt(0,'Jakákoli částka',ps.min)}${opt(100000,'Od 100 tis.',ps.min)}${opt(500000,'Od 500 tis.',ps.min)}${opt(1000000,'Od 1 mil.',ps.min)}</select>
+   <select class="pipe-in" onchange="pipeSet('sort',this.value)">${opt('val','Řadit: hodnota',ps.sort)}${opt('step','Řadit: termín kroku',ps.sort)}${opt('old','Řadit: nejdéle bez aktivity',ps.sort)}${opt('new','Řadit: nejnovější nabídka',ps.sort)}</select></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${chip('','Vše')}${chip('problem','⚡ Vyžaduje pozornost ('+cnt.problem+')')}${chip('over','🔴 Po termínu ('+cnt.over+')')}${chip('nostep','⚠️ Bez kroku ('+cnt.nostep+')')}${chip('rot','🕸 Bez aktivity '+ps.rot+'+ dní ('+cnt.rot+')')}${chip('exp','⏰ Po platnosti ('+cnt.exp+')')}</div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+   <div class="card pipe-kpi"><small>OTEVŘENÉ OBCHODY</small><b>${kc(sumO)}</b><div class="meta-line">${open.length} obchodů</div></div>
+   <div class="card pipe-kpi"><small>VÁŽENÁ HODNOTA (PROGNÓZA)</small><b>${kc(sumW)}</b></div>
+   <div class="card pipe-kpi"><small>VYHRÁNO V OBDOBÍ</small><b style="color:#15803d">${kc(wonV)}</b><div class="meta-line">${wonL.length} obchodů</div></div>
+   <div class="card pipe-kpi"><small>ÚSPĚŠNOST V OBDOBÍ</small><b>${(wonL.length+lostL.length)?Math.round(wonL.length/(wonL.length+lostL.length)*100)+' %':'—'}</b> <span class="meta-line">${wonL.length} / ${wonL.length+lostL.length}</span></div>
+   <div class="card pipe-kpi"><small>PRŮMĚRNÝ VYHRANÝ OBCHOD</small><b>${wonL.length?kc(wonV/wonL.length):'—'}</b></div></div>
+  <div class="meta-line" style="margin-bottom:8px">Kartu přesuneš <b>podržením prstu a tažením</b> do jiné fáze (nebo šipkami ◀ ▶). Klepnutím otevřeš detail. Barevný okraj: 🟠 bez aktivity ${ps.rot}+ dní, 🔴 ${ps.rot*2}+ dní (hranice <input type="number" min="3" max="180" value="${ps.rot}" style="width:64px;min-height:28px" onchange="pipeSet('rot',Math.max(3,parseInt(this.value,10)||21))"> dní).</div>
+  ${body}`;
+  if(qf){const q=document.getElementById('pipe-q');if(q){q.focus();const L=q.value.length;try{q.setSelectionRange(L,L);}catch(e){}}}
+  if(ps.view!=='list')dragInit(el);
+ };
+ const refresh=()=>{try{renderPipeline();}catch(e){}setTimeout(()=>{try{renderProjects();}catch(e){}try{renderToday();}catch(e){}},250);};
+ const logF=(p,f)=>{p.fazeLog=(Array.isArray(p.fazeLog)?p.fazeLog:[]).concat([{f,d:todayISO()}]).slice(-30);};
+ window.crmSetFaze=async(pid,faze)=>{const p=byId(pid);if(!p)return;if(faze==='Vyhráno'&&!won(p))return pipeWon(pid);const prev=fz(p);p.faze=faze;if(faze==='Vyhráno')p.status='Vyhraná';else if(p.status==='Vyhraná')p.status='Aktivní';if(prev!==faze)logF(p,faze);p.lastActivity=todayISO();await persistProjects();refresh();showToast(`${p.zakaznik||'Obchod'} → ${faze}`);};
+ const _sync=window.crmFazeSync;window.crmFazeSync=data=>{_sync(data);try{const old=typeof editingProjectId!=='undefined'&&editingProjectId?byId(editingProjectId):null;if(old){const nf=fz({...old,...data});if(nf!==fz(old)){data.fazeLog=(Array.isArray(old.fazeLog)?old.fazeLog:[]).concat([{f:nf,d:todayISO()}]).slice(-30);}}}catch(e){}};
+ window.pipeMove=async(btn,d)=>{const id=typeof btn==='string'?btn:cid(btn),p=byId(id);if(!p)return;const i=rank(fz(p))+d;if(i<0||i>=FZ.length)return;await crmSetFaze(id,FZ[i][0]);};
+ const ovl=(id,html)=>{let o=document.getElementById(id);if(o)o.remove();o=document.createElement('div');o.id=id;o.style.cssText='position:fixed;inset:0;z-index:9700;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px';o.innerHTML=`<div style="background:#fff;border-radius:16px;padding:18px;max-width:460px;width:100%;max-height:90vh;overflow:auto">${html}</div>`;o.onclick=e=>{if(e.target===o)o.remove();};document.body.appendChild(o);return o;};
+ const inS='width:100%;min-height:44px;border:1px solid #cbd5e1;border-radius:8px;padding:6px 10px;font-size:16px;box-sizing:border-box';
+ window.pipeStep=id=>{const p=byId(id);if(!p)return;const o=ovl('pipe-step',`<h3 style="margin:0 0 4px">📅 Další krok</h3><div class="meta-line" style="margin-bottom:10px">${E(p.zakaznik||'')}${p.stavba?' · '+E(String(p.stavba).slice(0,60)):''}</div>
+   <label style="font-weight:700;font-size:13px">Co se má stát</label><input id="ps-k" type="text" style="${inS}" value="${E(p.krok||'')}" placeholder="Např. Zavolat stavbyvedoucímu kvůli cenám SDK">
+   <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${['Zavolat','Poslat nabídku','Urgovat nabídku','Schůzka na stavbě','Ověřit výsledek výběrka'].map(x=>`<button type="button" class="pipe-chip" onclick="document.getElementById('ps-k').value='${x}'">${x}</button>`).join('')}</div>
+   <label style="font-weight:700;font-size:13px">Kdy</label><input id="ps-d" type="date" style="${inS}" value="${E(p.termin||'')}">
+   <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${[['Dnes',0],['Zítra',1],['Za 3 dny',3],['Za týden',7],['Za 14 dní',14]].map(([l,k])=>`<button type="button" class="pipe-chip" onclick="document.getElementById('ps-d').value='${addDays(k)}'">${l}</button>`).join('')}</div>
+   ${p.krok?`<label style="display:flex;gap:8px;align-items:center;margin:6px 0;font-size:14px"><input type="checkbox" id="ps-done" checked style="width:22px;height:22px"> Předchozí krok „${E(p.krok)}“ je splněný (zapíše se do historie)</label>`:''}
+   <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button type="button" class="btn btn-primary" onclick="pipeStepSave('${E(id)}')">💾 Uložit krok</button>${p.krok||p.termin?`<button type="button" class="btn" onclick="pipeStepSave('${E(id)}',1)">✓ Splněno, bez dalšího kroku</button>`:''}<button type="button" class="btn" onclick="document.getElementById('pipe-step').remove()">Zrušit</button></div>`);
+  setTimeout(()=>{const k=document.getElementById('ps-k');if(k&&!k.value)k.focus();},80);};
+ window.pipeStepSave=async(id,clear)=>{const p=byId(id);if(!p)return;const k=clear?'':document.getElementById('ps-k').value.trim(),d=clear?'':document.getElementById('ps-d').value;
+  if(!clear&&!k&&!d)return alert('Napiš, co se má stát, nebo vyber datum.');
+  const dn=document.getElementById('ps-done');if(p.krok&&(clear||(dn&&dn.checked)))p.krokLog=(Array.isArray(p.krokLog)?p.krokLog:[]).concat([{krok:p.krok,termin:p.termin||'',hotovo:todayISO()}]).slice(-50);
+  p.krok=k;p.termin=d;p.lastActivity=todayISO();await persistProjects();document.getElementById('pipe-step').remove();refresh();showToast(clear?'Krok splněn.':'Další krok uložen.');};
+ window.pipeWon=id=>{const p=byId(id);if(!p)return;ovl('pipe-won',`<h3 style="margin:0 0 4px">✅ Vyhráno – ${E(p.zakaznik||'')}</h3><div class="meta-line" style="margin-bottom:10px">Nabídka: ${n(p.castka)?kc(n(p.castka)):'bez částky'}</div>
+   <label style="font-weight:700;font-size:13px">Skutečný obrat (HT) v Kč</label><input id="pw-ht" type="number" inputmode="decimal" style="${inS}" value="${n(p.ht)||n(p.castka)||''}">
+   <div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="btn btn-success" onclick="pipeWonSave('${E(id)}')">✅ Uložit jako vyhraný</button><button type="button" class="btn" onclick="document.getElementById('pipe-won').remove();renderPipeline()">Zrušit</button></div>`);};
+ window.pipeWonSave=async id=>{const p=byId(id);if(!p)return;const v=parseFloat(String(document.getElementById('pw-ht').value).replace(',','.'));if(isFinite(v)&&v>0)p.ht=v;const prev=fz(p);p.status='Vyhraná';p.faze='Vyhráno';if(prev!=='Vyhráno')logF(p,'Vyhráno');if(p.krok)p.krokLog=(Array.isArray(p.krokLog)?p.krokLog:[]).concat([{krok:p.krok,termin:p.termin||'',hotovo:todayISO()}]).slice(-50);p.krok='';p.termin='';p.lastActivity=todayISO();await persistProjects();document.getElementById('pipe-won').remove();refresh();showToast('🎉 Vyhráno: '+(p.zakaznik||''));};
+ window.pipeLoss=id=>{if(typeof id!=='string')id=cid(id);const p=byId(id);if(!p)return;ovl('pipe-loss',`<h3 style="margin:0 0 10px">✖ ${E(p.zakaznik||'')} – proč obchod padl?</h3><select id="pl-r" style="${inS}"><option value="">— vyber důvod —</option>${REASONS.map(r=>`<option>${r}</option>`).join('')}</select>
+   <input id="pl-c" type="text" style="${inS};margin-top:8px" placeholder="Komu jsme prohráli / poznámka (nepovinné)">
+   <div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="btn btn-danger" onclick="pipeLossSave('${E(id)}')">Uložit jako prohraný</button><button type="button" class="btn" onclick="document.getElementById('pipe-loss').remove()">Zrušit</button></div>`);};
+ window.pipeLossSave=async id=>{const r=document.getElementById('pl-r').value;if(!r)return alert('Vyber důvod.');const p=byId(id);if(!p)return;const c=document.getElementById('pl-c').value.trim();
+  p.status='Prohraná';p.prohra=r;if(c)p.prohraPozn=c;p.krok='';p.termin='';p.lastActivity=todayISO();await persistProjects();document.getElementById('pipe-loss').remove();refresh();showToast('Uloženo jako prohraný.');};
+ /* ----- tažení karet prstem (podržet a táhnout) i myší ----- */
+ let drag=null,dragEnd=0;
+ function lz(){let z=document.getElementById('pipe-lostzone');if(!z){z=document.createElement('div');z.id='pipe-lostzone';z.setAttribute('data-stage','__lost');z.textContent='✖ Sem pusť = prohraný obchod';document.body.appendChild(z);}return z;}
+ function startDrag(c,x,y){const r=c.getBoundingClientRect(),g=c.cloneNode(true);g.style.cssText+=`;position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;z-index:9900;pointer-events:none;opacity:.95;transform:rotate(2deg);box-shadow:0 12px 30px rgba(15,23,42,.3);margin:0`;
+  document.body.appendChild(g);c.style.opacity='.35';drag={c,id:c.getAttribute('data-id'),g,ox:x-r.left,oy:y-r.top,t:null};lz().style.display='block';try{navigator.vibrate&&navigator.vibrate(20);}catch(e){}}
+ function moveDrag(x,y){if(!drag)return;drag.g.style.left=(x-drag.ox)+'px';drag.g.style.top=(y-drag.oy)+'px';
+  const hit=document.elementFromPoint(x,y),t=hit&&hit.closest('[data-stage]');if(drag.t&&drag.t!==t)drag.t.classList.remove('drop');if(t)t.classList.add('drop');drag.t=t;
+  const bd=document.getElementById('pipe-board');if(bd){const r=bd.getBoundingClientRect();if(x<r.left+50)bd.scrollLeft-=18;else if(x>r.right-50)bd.scrollLeft+=18;}
+  if(y<70)window.scrollBy(0,-14);else if(y>innerHeight-70&&!(t&&t.id==='pipe-lostzone'))window.scrollBy(0,14);}
+ function stopDrag(){if(!drag)return null;const d=drag;drag=null;d.g.remove();d.c.style.opacity='';if(d.t)d.t.classList.remove('drop');lz().style.display='none';dragEnd=Date.now();return d;}
+ async function endDrag(){const d=stopDrag();if(!d||!d.t)return;const st=d.t.getAttribute('data-stage'),p=byId(d.id);if(!p)return;
+  if(st==='__lost')return pipeLoss(d.id);if(st===fz(p))return;await crmSetFaze(d.id,st);}
+ function dragInit(root){root.querySelectorAll('.pipe-card').forEach(c=>{if(c._dd)return;c._dd=1;
+  c.addEventListener('touchstart',e=>{if(e.touches.length>1||e.target.closest('button'))return;const t=e.touches[0],s={x:t.clientX,y:t.clientY};s.tm=setTimeout(()=>{c._s=null;startDrag(c,s.x,s.y);},380);c._s=s;},{passive:true});
+  c.addEventListener('touchmove',e=>{const t=e.touches[0];if(drag&&drag.c===c){e.preventDefault();moveDrag(t.clientX,t.clientY);return;}const s=c._s;if(s&&Math.hypot(t.clientX-s.x,t.clientY-s.y)>10){clearTimeout(s.tm);c._s=null;}},{passive:false});
+  c.addEventListener('touchend',e=>{if(c._s){clearTimeout(c._s.tm);c._s=null;}if(drag&&drag.c===c){e.preventDefault();endDrag();}},{passive:false});
+  c.addEventListener('touchcancel',()=>{if(c._s){clearTimeout(c._s.tm);c._s=null;}if(drag&&drag.c===c)stopDrag();});
+  c.addEventListener('contextmenu',e=>{if(drag)e.preventDefault();});
+  c.addEventListener('mousedown',e=>{if(e.button||e.target.closest('button'))return;const sx=e.clientX,sy=e.clientY;
+   const mm=ev=>{if(!drag&&Math.hypot(ev.clientX-sx,ev.clientY-sy)>6)startDrag(c,sx,sy);if(drag){ev.preventDefault();moveDrag(ev.clientX,ev.clientY);}};
+   const mu=()=>{removeEventListener('mousemove',mm);removeEventListener('mouseup',mu);if(drag)endDrag();};addEventListener('mousemove',mm);addEventListener('mouseup',mu);});});}
+ /* ----- manažer ----- */
+ let per='year',drill='';
+ window.mgrPer=v=>{per=v;renderMgr();};window.mgrDrill=v=>{drill=drill===v?'':v;renderMgr();};
+ window.mgrMin=v=>{localStorage.setItem('prodoma_min_castka',String(parseInt(v,10)||0));renderMgr();};
+ function rng(){const y=new Date().getFullYear();if(per==='year')return y+'-01-01';if(per==='12m'){const d=new Date();d.setFullYear(d.getFullYear()-1);return d.toISOString().slice(0,10);}return '0000';}
+ let lastCsv=[];window.mgrCsv=()=>{const t='﻿'+lastCsv.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(';')).join('\r\n');const u=URL.createObjectURL(new Blob([t],{type:'text/csv'})),a=document.createElement('a');a.href=u;a.download='obchodnici.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),20000);};
+ function stats(){const from=rng(),td=todayISO(),all=P(),ms=(window.meetings||meetings||[]),R={};
+  const get=k=>R[k]||(R[k]={k,cnt:0,val:0,won:0,wonV:0,lost:0,open:0,openV:0,noStep:0,over:0,last:'',mtg:0});
+  all.forEach(p=>{const r=get(repKey(p)),d=p.datum||p.lastActivity||'';const inP=d>=from;
+   if(inP){r.cnt++;r.val+=n(p.castka);if(won(p)){r.won++;r.wonV+=n(p.ht)||n(p.castka);}else if(lost(p))r.lost++;}
+   if(isOpen(p)){r.open++;r.openV+=n(p.castka);if(big(p)){if(!p.krok&&!p.termin)r.noStep++;if(p.termin&&p.termin<td)r.over++;}}
+   if(p.lastActivity&&p.lastActivity>r.last)r.last=p.lastActivity;});
+  ms.forEach(m=>{if(!m.repCode)return;const r=get(String(m.repCode).trim());if(m.date>=from&&m.date<=td)r.mtg++;if(m.date&&m.date<=td&&m.date>r.last)r.last=m.date;});
+  return Object.values(R);}
+ window.renderMgr=()=>{
+  const el=document.getElementById('tab-mgr');if(!el)return;const S=stats().sort((a,b)=>b.val-a.val),td=todayISO(),all=P();
+  const pct=(a,b)=>b?Math.round(a/b*100)+' %':'—';
+  lastCsv=[['Obchodník','Nabídek v období','Hodnota','Vyhráno ks','Vyhráno HT Kč','Prohráno ks','Konverze','Otevřené ks','Otevřené Kč','Bez kroku','Po termínu','Schůzek','Poslední aktivita']].concat(S.map(r=>[repName(r.k),r.cnt,Math.round(r.val),r.won,Math.round(r.wonV),r.lost,pct(r.won,r.won+r.lost),r.open,Math.round(r.openV),r.noStep,r.over,r.mtg,r.last]));
+  const reasons={};all.filter(lost).forEach(p=>{const r=p.prohra||p.duvod||'neuvedeno';reasons[r]=(reasons[r]||0)+1;});
+  const noRep=all.filter(p=>!repKey(p)).length,noAmt=all.filter(p=>isOpen(p)&&!n(p.castka)).length,dups={};all.forEach(p=>{const k=nm(p.zakaznik);if(k)(dups[k]=dups[k]||new Set()).add(p.zakaznik);});const dupl=Object.values(dups).filter(s=>s.size>1).map(s=>[...s]);
+  const th='padding:8px 6px;text-align:right;font-size:12px;color:#64748b;white-space:nowrap',td_='padding:8px 6px;text-align:right;border-top:1px solid #f1f5f9;font-size:14px;white-space:nowrap';
+  const dl=drill?all.filter(p=>repKey(p)===drill&&isOpen(p)).sort((a,b)=>n(b.castka)-n(a.castka)).slice(0,30):[];
+  el.innerHTML=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><h2 style="margin:0;flex:1;min-width:200px">📊 Obchodníci – kontrola</h2><select onchange="mgrPer(this.value)" style="min-height:40px;border:1px solid #cbd5e1;border-radius:8px;padding:4px 10px;font-size:16px"><option value="year" ${per==='year'?'selected':''}>Letos</option><option value="12m" ${per==='12m'?'selected':''}>Posledních 12 měsíců</option><option value="all" ${per==='all'?'selected':''}>Vše</option></select><button class="btn btn-sm" onclick="mgrCsv()">⬇ CSV</button></div>
+  <div class="meta-line" style="margin-bottom:8px">Nabídky, vyhráno a prohráno se počítají v zvoleném období (podle data nabídky). Otevřené obchody, „bez kroku“ a „po termínu“ jsou stav k dnešku. Do „bez kroku“ a „po termínu“ se počítají jen obchody od <input type="number" value="${minC()}" style="width:110px;min-height:30px" onchange="mgrMin(this.value)"> Kč. Klepnutím na obchodníka uvidíš jeho největší otevřené obchody.</div>
+  <div class="card" style="padding:6px;overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="${th};text-align:left">Obchodník</th><th style="${th}">Nabídek</th><th style="${th}">Hodnota</th><th style="${th}">Vyhráno (HT)</th><th style="${th}">Prohráno</th><th style="${th}">Konverze</th><th style="${th}">Otevřené</th><th style="${th}">Bez kroku</th><th style="${th}">Po termínu</th><th style="${th}">Schůzek</th><th style="${th}">Posl. aktivita</th></tr></thead><tbody>
+  ${S.map(r=>{const ago=daysAgo(r.last);return `<tr onclick="mgrDrill('${E(r.k).replace(/'/g,"\\'")}')" style="cursor:pointer;${drill===r.k?'background:#f5f3ff':''}"><td style="${td_};text-align:left;font-weight:700">${E(repName(r.k))}</td><td style="${td_}">${r.cnt}</td><td style="${td_}">${kc(r.val)}</td><td style="${td_};color:#15803d">${r.won} · ${kc(r.wonV)}</td><td style="${td_}">${r.lost}</td><td style="${td_}">${pct(r.won,r.won+r.lost)}</td><td style="${td_}">${r.open} · ${kc(r.openV)}</td><td style="${td_};color:${r.noStep?'#b45309':'#94a3b8'}">${r.noStep}</td><td style="${td_};color:${r.over?'#b91c1c':'#94a3b8'}">${r.over}</td><td style="${td_}">${r.mtg}</td><td style="${td_};color:${ago!==null&&ago>21?'#b91c1c':'#334155'}">${ago===null?'—':ago+' dní'}</td></tr>`;}).join('')}</tbody></table></div>
+  ${drill?`<div class="card" style="padding:12px;margin-top:12px"><h3 style="margin:0 0 6px">Největší otevřené obchody: ${E(repName(drill))}</h3>${dl.map(p=>`<div onclick="openProjectModal('${E(p.id)}')" style="cursor:pointer;padding:7px 0;border-top:1px solid #f1f5f9;font-size:14px"><b>${E(p.zakaznik)}</b> ${p.stavba?'· '+E(p.stavba).slice(0,50):''} · ${kc(n(p.castka))} · ${E(fz(p))} · ${p.krok||p.termin?'➜ '+E(p.krok||'')+' '+E(dcz(p.termin)):'<span style="color:#b45309">bez kroku</span>'}${p.lastActivity?` · <span style="color:#94a3b8">${daysAgo(p.lastActivity)} dní bez aktivity</span>`:''}</div>`).join('')||'<div class="meta-line">Žádné otevřené obchody.</div>'}</div>`:''}
+  <div class="card" style="padding:12px;margin-top:12px"><h3 style="margin:0 0 6px">Proč obchody padají</h3><div style="font-size:14px">${Object.entries(reasons).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v])=>E(k)+' <b>('+v+')</b>').join(' · ')||'Zatím žádné prohrané obchody.'}</div></div>
+  <div class="card" style="padding:12px;margin-top:12px"><h3 style="margin:0 0 6px">🧹 Kvalita dat</h3><div style="font-size:14px;line-height:1.8">${noRep?`<b>${noRep}×</b> projekt bez obchodníka<br>`:''}${noAmt?`<b>${noAmt}×</b> otevřený obchod bez částky<br>`:''}${dupl.length?`<b>${dupl.length}×</b> možná duplicita zákazníka: ${dupl.slice(0,5).map(x=>E(x.join(' ≈ '))).join(' · ')}<br>`:''}${(noRep+noAmt+dupl.length)?'':'✓ Data vypadají v pořádku.'}</div></div>
+  <div class="meta-line" style="margin-top:10px">verze 5.12. 23:30 · Pipeline vedle Projektů</div>`;
+ };
+ /* ----- panel Dnes pro manažera ----- */
+ window.crmMgrToday=()=>{const el=document.getElementById('bizToday');if(!el)return;const td=todayISO(),all=P().filter(p=>isOpen(p)&&big(p)),it=[];
+  const byRep=(arr)=>{const m={};arr.forEach(p=>{const k=repName(repKey(p));m[k]=(m[k]||0)+1;});return Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,v])=>k+' ('+v+')').join(', ');};
+  const over=all.filter(p=>p.termin&&p.termin<td),ns=all.filter(p=>!p.krok&&!p.termin);
+  const stale=all.filter(p=>{const a=daysAgo(p.lastActivity||p.datum);return a!==null&&a>=21;});
+  const wait=all.filter(p=>fz(p)==='Nabídka odeslána'&&p.datum&&daysAgo(p.datum)>=3&&daysAgo(p.datum)<=10&&!(p.lastActivity&&p.lastActivity>p.datum));
+  if(over.length)it.push({p:1,ic:'🔴',tx:`${over.length} kroků po termínu – ${byRep(over)}`,go:"switchTab('mgr')"});
+  if(stale.length)it.push({p:2,ic:'🟠',tx:`${stale.length} větších obchodů bez aktivity 21+ dní – ${byRep(stale)}`,go:"switchTab('mgr')"});
+  if(ns.length)it.push({p:2,ic:'🟠',tx:`${ns.length} větších obchodů nemá další krok – ${byRep(ns)}`,go:"switchTab('pipeline')"});
+  if(wait.length)it.push({p:3,ic:'🔵',tx:`${wait.length} nabídek odeslaných před 3–10 dny bez reakce – ${byRep(wait)}`,go:"switchTab('mgr')"});
+  it.sort((a,b)=>a.p-b.p);
+  el.innerHTML=it.length?`<div style="background:#fff;border:1px solid #e2e8f0;border-left:5px solid #7c3aed;border-radius:14px;padding:12px 14px;margin-bottom:14px"><div style="font-weight:800;margin-bottom:8px">👔 Kontrola obchodníků (obchody od ${kc(minC())})</div>${it.map(x=>`<div onclick="${x.go}" style="cursor:pointer;padding:6px 0;border-top:1px solid #f1f5f9;font-size:14px">${x.ic} ${E(x.tx)}</div>`).join('')}</div>`:'';};
+ /* ----- zákazník 360 ----- */
+ window.openCust360=name=>{let ov=document.getElementById('c360-ov');if(ov)ov.remove();ov=document.createElement('div');ov.id='c360-ov';ov.style.cssText='position:fixed;inset:0;z-index:9300;background:#f8fafc;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)';
+  const k=nm(name),pr=P().filter(p=>nm(p.zakaznik)===k),ids=pr.map(p=>p.id),ms=(window.meetings||meetings||[]).filter(m=>nm(m.firmName)===k||ids.includes(m.projectId));
+  let tot=0,act=0,wonV=0,wc=0,lc=0;pr.forEach(p=>{tot+=n(p.castka);if(isOpen(p))act+=n(p.castka);if(won(p)){wonV+=n(p.ht)||n(p.castka);wc++;}if(lost(p))lc++;});
+  const reps=[...new Set(pr.map(repKey).filter(Boolean))].map(repName),ev=[];
+  pr.forEach(p=>ev.push({d:p.datum||p.lastActivity,ic:won(p)?'✅':lost(p)?'✖':'💼',tx:`Nabídka ${p.nabidka||''}${p.stavba?' – '+p.stavba:''}: ${kc(n(p.castka))} (${fz(p)})`,go:`openProjectModal('${p.id}')`}));
+  ms.forEach(m=>ev.push({d:m.date,ic:'📅',tx:'Schůzka: '+(m.title||'')+(m.repCode?' ('+repName(m.repCode)+')':'')+(m.nextStep?' → '+m.nextStep:''),go:`openMeetingModal('${m.id}')`}));
+  ev.sort((a,b)=>String(b.d||'').localeCompare(String(a.d||'')));const last=ev.filter(e=>e.d&&e.d<=todayISO())[0];
+  const kp=(l,v,c)=>`<div class="card" style="flex:1;min-width:150px;padding:12px"><div style="font-size:12px;color:#64748b;font-weight:700">${l}</div><div style="font-size:20px;font-weight:800;color:${c||'#0f172a'}">${v}</div></div>`;
+  ov.innerHTML=`<div style="display:flex;align-items:center;gap:10px;padding:12px 16px;background:#1e3a8a;color:#fff"><h2 style="margin:0;font-size:20px;flex:1">📈 ${E(name)}</h2><button class="btn" onclick="document.getElementById('c360-ov').remove()">← Zpět</button></div><div style="flex:1;overflow:auto;padding:16px">
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">${kp('OBJEM NABÍDEK',kc(tot))}${kp('OTEVŘENÉ',kc(act),'#1d4ed8')}${kp('VYHRÁNO (HT)',kc(wonV),'#15803d')}${kp('KONVERZE',(wc+lc)?Math.round(wc/(wc+lc)*100)+' %':'—')}</div>
+  <div class="card" style="padding:12px;margin-bottom:14px;font-size:14px;line-height:1.7">Projektů: <b>${pr.length}</b> · Schůzek: <b>${ms.length}</b> · Poslední kontakt: <b>${last?E(dcz(last.d)):'—'}</b><br>Obchodníci: <b>${E(reps.join(', ')||'—')}</b></div>
+  <div class="card" style="padding:12px"><h3 style="margin:0 0 8px">Časová osa</h3>${ev.map(e=>`<div ${e.go?`onclick="document.getElementById('c360-ov').remove();${e.go}"`:''} style="padding:7px 4px;border-top:1px solid #f1f5f9;font-size:14px;cursor:pointer"><span style="color:#64748b;display:inline-block;min-width:84px">${E(dcz(e.d))}</span> ${e.ic} ${E(e.tx)}</div>`).join('')||'<div class="meta-line">Zatím žádná historie.</div>'}</div></div>`;
+  document.body.appendChild(ov);};
+ setTimeout(()=>{const b=document.getElementById('badge-pipeline');if(b)b.textContent=P().filter(isOpen).length;try{crmMgrToday();}catch(e){}},1500);
+ const _rt=window.renderToday;if(typeof _rt==='function')window.renderToday=function(){const r=_rt.apply(this,arguments);try{crmMgrToday();}catch(e){}return r;};
+})();
+
+/* klikací KPI karty na ploše Dnes */
+(function(){const s=document.createElement('style');s.textContent=`.kpi-go{cursor:pointer;transition:transform .12s,box-shadow .12s;-webkit-tap-highlight-color:transparent}.kpi-go:active{transform:scale(.97)}.kpi-go:hover{box-shadow:0 4px 14px rgba(15,23,42,.12)}.kpi-arrow{float:right;font-size:20px;line-height:14px;opacity:.55}.kpi-flash{animation:kpiFlash 1.6s ease}@keyframes kpiFlash{0%,40%{box-shadow:0 0 0 4px var(--primary)}100%{box-shadow:0 0 0 0 transparent}}`;document.head.appendChild(s);})();
+window.kpiGo=id=>{if(id==='unifiedTodoList'&&typeof setTodoFilter==='function'){try{setTodoFilter('open');}catch(e){}}
+ const l=document.getElementById(id);if(!l)return;const b=l.closest('.box')||l;b.classList.remove('kpi-flash');void b.offsetWidth;b.classList.add('kpi-flash');
+ const y=b.getBoundingClientRect().top+scrollY-((document.querySelector('header')||{}).offsetHeight||0)-12;scrollTo({top:Math.max(0,y),behavior:'smooth'});};
 </script>
 </body>
 </html>
