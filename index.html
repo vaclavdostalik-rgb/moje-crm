@@ -500,7 +500,7 @@
 
 <div id="envWarning" class="env-warning hidden">
   <div>
-    <strong>⚠️ Pozor – běžíš v lokálním náhledu (file://):</strong> iPadOS v tomto režimu po zavření aplikace maže paměť. Pro trvalé ukládání otevři CRM z ikony na ploše přes <strong>Netlify (https://)</strong>, nebo si před zavřením klepni na <strong>💾 Záloha</strong>.
+    <strong>⚠️ Pozor – běžíš v lokálním náhledu (file://):</strong> iPadOS v tomto režimu po zavření aplikace maže paměť. Pro trvalé ukládání otevři CRM z ikony na ploše přes <strong>GitHub Pages (https://)</strong>, nebo si před zavřením klepni na <strong>💾 Záloha</strong>.
   </div>
   <button class="btn btn-sm" onclick="openBackupModal()">💾 Stáhnout zálohu</button>
 </div>
@@ -1767,6 +1767,7 @@
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
         <button type="button" class="btn btn-success" onclick="exportCurrentMeetingICS()">📅 Přidat do Apple Kalendáře (.ics)</button>
+        <button type="button" class="btn btn-primary" onclick="mtgMailDialog()">✉️ Poslat zápis e-mailem</button>
         <button type="button" class="btn btn-primary hidden" id="mt-sync-note-btn" onclick="copyMeetingNotesToProject()">📝 Zapsat výsledek do poznámky projektu</button>
       </div>
     </div>
@@ -10871,6 +10872,77 @@ window.linkMenu=()=>{const ov=modal(`<h3 style="margin:0">🔗 Propojení s druh
 window.kpiGo=id=>{if(id==='unifiedTodoList'&&typeof setTodoFilter==='function'){try{setTodoFilter('open');}catch(e){}}
  const l=document.getElementById(id);if(!l)return;const b=l.closest('.box')||l;b.classList.remove('kpi-flash');void b.offsetWidth;b.classList.add('kpi-flash');
  const y=b.getBoundingClientRect().top+scrollY-((document.querySelector('header')||{}).offsetHeight||0)-12;scrollTo({top:Math.max(0,y),behavior:'smooth'});};
+</script>
+<script>
+/* ===== ✉️ ZÁPIS ZE SCHŮZKY E-MAILEM – otevře aplikaci Mail v iPadu s vyplněným předmětem a zápisem (nic se neposílá přes internet z CRM) ===== */
+(function(){
+const g=id=>document.getElementById(id);
+const v=id=>{const e=g(id);return e?String(e.value||'').trim():'';};
+const okMail=s=>/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(String(s||'').trim());
+const clean=s=>String(s||'').replace(/\[✍️#[\w-]+\]/g,'(ruční poznámka – uložena v CRM)').replace(/\[🎧#[\w-]+\|([^\]]*)\]/g,'(záznam z Plaudu: $1 – uložen v CRM)').trim();
+const fmtD=d=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d||'');return m?`${+m[3]}. ${+m[2]}. ${m[1]}`:(d||'');};
+function recipients(){const L=[],add=(name,email,role,on)=>{email=String(email||'').trim();if(!okMail(email)||L.some(x=>x.email.toLowerCase()===email.toLowerCase()))return;L.push({name:name||email,email,role,on});};
+ let ex=[];try{ex=JSON.parse(v('mt-extra-data')||'[]');}catch(e){}
+ ex.forEach(p=>add(p.name,p.email,'účastník',true));
+ if(okMail(v('mt-x-mail')))add(v('mt-x-name'),v('mt-x-mail'),'účastník (nepřidaný)',true);
+ const rep=v('mt-rep');if(rep&&typeof getContactForRep==='function'){const c=getContactForRep(rep);if(c)add((c.name||rep)+' ('+rep+')',c.email,'obchodník',true);}
+ add(v('mt-contact-name'),v('mt-email'),'kontakt / klient',false);
+ return L;}
+function compose(){
+ const title=v('mt-title')||'Schůzka';
+ const date=v('mt-date'),time=v('mt-time'),loc=v('mt-location');
+ let proj=null;try{proj=editingMeetingProjectId?projects.find(p=>p.id===editingMeetingProjectId):null;}catch(e){}
+ let ex=[];try{ex=JSON.parse(v('mt-extra-data')||'[]');}catch(e){}
+ if(v('mt-x-name')&&!ex.some(p=>p.name===v('mt-x-name')))ex.push({name:v('mt-x-name')});
+ const people=[v('mt-contact-name'),...ex.map(p=>p.name)].filter(Boolean);
+ let mf=[];try{mf=editingMeetingMfgs||[];}catch(e){}
+ let np=[];try{np=editingMeetingNewProjects||[];}catch(e){}
+ const B=[];
+ B.push('Dobrý den,','','posílám zápis ze schůzky.','');
+ B.push('Schůzka: '+title);
+ B.push('Termín: '+[fmtD(date),time].filter(Boolean).join(' v '));
+ if(loc)B.push('Místo: '+loc);
+ if(people.length)B.push('Účastníci: '+people.join(', '));
+ if(v('mt-rep'))B.push('Obchodník: '+v('mt-rep'));
+ if(proj)B.push('Projekt: '+[proj.zakaznik,proj.stavba,proj.nabidka?('nabídka '+proj.nabidka):''].filter(Boolean).join(' – '));
+ if(mf.length)B.push('Výrobci: '+mf.join(', '));
+ const ag=clean(v('mt-agenda')),no=clean(v('mt-notes')),nx=clean(v('mt-next'));
+ if(ag)B.push('','BODY K JEDNÁNÍ',ag);
+ B.push('','ZÁPIS A VÝSLEDEK',no||'—');
+ if(nx)B.push('','DALŠÍ KROK',nx);
+ if(np.length){B.push('','NOVÉ PROJEKTY K ŘEŠENÍ');np.forEach((p,i)=>B.push(`${i+1}. ${[p.stavba,p.gd?('GD '+p.gd):'',Number(p.castka)?Number(p.castka).toLocaleString('cs-CZ')+' Kč':''].filter(Boolean).join(' – ')}${p.note?'\n   '+clean(p.note):''}`));}
+ B.push('','S pozdravem','Václav Dostalík');
+ return {subj:title,body:B.join('\n')};}
+window.mtgMailDialog=()=>{const R=recipients();let m=g('mtg-mail-menu');if(m)m.remove();
+ m=document.createElement('div');m.id='mtg-mail-menu';m.style.cssText='position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+ m.onclick=e=>{if(e.target===m)m.remove();};
+ const {subj,body}=compose();
+ m.innerHTML=`<div style="background:#fff;border-radius:16px;padding:20px;max-width:560px;width:100%;max-height:88vh;overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.3)">
+  <h3 style="margin:0 0 4px;font-size:19px">✉️ Poslat zápis e-mailem</h3>
+  <div style="font-size:13px;color:#64748b;margin-bottom:12px">Otevře se aplikace Mail s vyplněným e-mailem – před odesláním ho můžeš upravit.</div>
+  <div style="font-weight:700;font-size:13px;margin-bottom:4px">Komu</div>
+  ${R.length?R.map((r,i)=>`<label style="display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #f1f5f9;cursor:pointer"><input type="checkbox" data-i="${i}" ${r.on?'checked':''} style="width:22px;height:22px;flex:none"><span><b>${esc(r.name)}</b> <span style="color:#64748b">· ${esc(r.email)} · ${esc(r.role)}</span></span></label>`).join(''):'<div style="font-size:13px;color:#64748b">U schůzky není žádný e-mail – napiš ho níž.</div>'}
+  <input type="email" id="mtg-mail-more" placeholder="Další e-mail (kolega)… více oddělit čárkou" style="width:100%;margin-top:8px;min-height:42px">
+  <div style="font-weight:700;font-size:13px;margin:12px 0 4px">Předmět</div>
+  <input type="text" id="mtg-mail-subj" value="${esc(subj)}" style="width:100%;min-height:42px">
+  <div style="font-weight:700;font-size:13px;margin:12px 0 4px">Text</div>
+  <textarea id="mtg-mail-body" rows="12" style="width:100%;font-size:14px">${esc(body)}</textarea>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+   <button type="button" class="btn btn-primary" id="mtg-mail-go" style="min-height:46px;flex:1">✉️ Otevřít v Mailu</button>
+   <button type="button" class="btn" id="mtg-mail-copy" style="min-height:46px">📋 Kopírovat text</button>
+   <button type="button" class="btn" style="min-height:46px" onclick="document.getElementById('mtg-mail-menu').remove()">Zrušit</button>
+  </div></div>`;
+ document.body.appendChild(m);
+ g('mtg-mail-copy').onclick=async()=>{const t=g('mtg-mail-subj').value+'\n\n'+g('mtg-mail-body').value;try{await navigator.clipboard.writeText(t);showToast('📋 Zápis zkopírován.');}catch(e){g('mtg-mail-body').select();document.execCommand('copy');showToast('📋 Zápis zkopírován.');}};
+ g('mtg-mail-go').onclick=async()=>{const to=[];m.querySelectorAll('input[data-i]').forEach(c=>{if(c.checked)to.push(R[+c.dataset.i].email);});
+  g('mtg-mail-more').value.split(/[,;\s]+/).filter(okMail).forEach(e=>{if(!to.includes(e))to.push(e);});
+  const s=g('mtg-mail-subj').value,b=g('mtg-mail-body').value;
+  /* poznamenat ke schůzce, komu a kdy zápis odešel */
+  try{if(editingMeetingId){const mt=meetings.find(x=>x.id===editingMeetingId);if(mt){mt.mailLog=(mt.mailLog||[]).concat({at:new Date().toISOString(),to});await persistMeetings();}}}catch(e){}
+  m.remove();showToast('✉️ Otevírám Mail…');
+  location.href=`mailto:${to.map(encodeURIComponent).join(',')}?subject=${encodeURIComponent(s)}&body=${encodeURIComponent(b)}`;};
+};
+})();
 </script>
 </body>
 </html>
