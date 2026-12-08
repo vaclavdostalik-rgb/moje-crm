@@ -612,6 +612,12 @@
           <button type="button" class="pill" style="padding:5px 11px; font-size:12.5px;" onclick="setTodoFilter('all')">Vše</button>
         </div>
       </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:-2px 0 10px;">
+        <button type="button" class="btn btn-primary" style="min-height:44px;" onclick="calSyncRun()">📲 Načíst z kalendáře</button>
+        <button type="button" class="btn btn-sm" onclick="importIpadCalendar()" title="Vložit schůzky ze schránky ručně">📋 Vložit ze schránky</button>
+        <button type="button" class="btn btn-sm" onclick="calSyncHelp()">❓ Nastavení zkratky</button>
+        <span class="meta-line" id="cal-sync-last"></span>
+      </div>
 
       <!-- Quick Add To-Do Form -->
       <div style="display:grid; grid-template-columns: 2fr 150px 125px auto; gap:7px; margin-bottom:10px;" class="todo-add-bar">
@@ -641,7 +647,7 @@
           <button type="button" class="btn btn-sm" onclick="shiftTodayWeek(-1)">← Předchozí týden</button>
           <button type="button" class="btn btn-sm btn-teal" onclick="resetTodayWeek()">Tento týden</button>
           <button type="button" class="btn btn-sm" onclick="shiftTodayWeek(1)">Příští týden →</button>
-          <button type="button" class="btn btn-sm" onclick="importIpadCalendar()">📲 Z kalendáře iPadu</button>
+          <button type="button" class="btn btn-sm" onclick="calSyncRun()">📲 Z kalendáře iPadu</button>
           <label class="btn btn-sm" style="cursor:pointer; background:#fff;" title="Načíst poznámky a schůzky ze souboru .ics (iCloud / Prodoma)">
             📥 Načíst .ics
             <input type="file" accept=".ics,text/calendar" style="display:none" onchange="handleIcsCalendarImport(event)">
@@ -10485,12 +10491,44 @@ window.calEditNote=id=>{const t=todos.find(x=>x.id===id);if(!t)return;
  document.body.appendChild(ov);$('ce-t').value=t.text||'';$('ce-d').value=t.due||'';$('ce-h').value=t.time||'';$('ce-p').value=t.prio||'normal';$('ce-x').checked=!!t.done;const cl=()=>ov.remove();$('ce-no').onclick=cl;
  $('ce-ok').onclick=async()=>{t.text=$('ce-t').value.trim()||t.text;t.due=$('ce-d').value||t.due;t.time=$('ce-h').value;t.prio=$('ce-p').value;t.done=$('ce-x').checked;await persistTodos();cl();redraw();};
  $('ce-del').onclick=async()=>{if(confirm('Smazat?')){todos=todos.filter(x=>x.id!==id);await persistTodos();cl();redraw();}};};
-window.importIpadCalendar=async txt=>{if(txt==null){try{txt=await navigator.clipboard.readText();}catch(e){}
- if(!txt||!/\d{4}-\d{2}-\d{2}\|/.test(txt))txt=prompt('Vlož události ze Zkratek (datum|začátek|konec|název|kalendář):','')||'';}
- let n=0;for(const ln of txt.split(/\r?\n/)){const p=ln.split('|').map(x=>x.trim());if(p.length<4||!/^\d{4}-\d{2}-\d{2}$/.test(p[0]))continue;
-  const[dt,tm,en,ti,cal]=p,key='cal:'+dt+'|'+tm+'|'+ti;if(todos.some(t=>t.calKey===key))continue;
-  todos.unshift({id:'TD-IPAD-'+Date.now()+'-'+n,text:`[${cal||'iPad'} • ${dt} v ${tm}] ${ti}`,due:dt,time:tm,calSource:cal||'iPad',calKey:key,prio:'high',done:false,createdAt:todayISO()});n++;}
- if(n)await persistTodos();redraw();alert(n?'Načteno událostí: '+n:'Nic nového k načtení.');};
+window.importIpadCalendar=async txt=>{const fromBtn=txt==null;if(txt==null){try{txt=await navigator.clipboard.readText();}catch(e){}
+ if(!txt||!/\d{4}-\d{2}-\d{2}\s*\|/.test(txt))txt=prompt('Ve schránce nejsou schůzky ze Zkratky „CRM kalendář“.\nVlož je sem ručně (řádky: datum|začátek|konec|název|kalendář|místo):','')||'';}
+ const nt=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
+ const hm=s=>{const m=/(\d{1,2})[:.](\d{2})/.exec(String(s||''));return m?String(m[1]).padStart(2,'0')+':'+m[2]:'';};
+ let n=0,u=0;for(const ln of String(txt).split(/\r?\n/)){const p=ln.split('|').map(x=>x.trim());if(p.length<4||!/^\d{4}-\d{2}-\d{2}$/.test(p[0]))continue;
+  const dt=p[0],tm=hm(p[1]),en=hm(p[2]),ti=p[3]||'Schůzka',cal=p[4]||'Kalendář',mi=p[5]||'';
+  const key='cal2:'+dt+'|'+nt(ti),oldKey='cal:'+dt+'|'+p[1]+'|'+ti;
+  const txtT=`[📅 ${cal} • ${dt.split('-').reverse().join('.')}${tm?' v '+tm:' celý den'}${en&&tm?'–'+en:''}] ${ti}${mi?' – 📍 '+mi:''}`;
+  const ex=todos.find(t=>t.calKey===key||t.calKey===oldKey);
+  if(ex){if(ex.time!==tm||ex.text!==txtT){ex.time=tm;ex.text=txtT;ex.calKey=key;u++;}continue;}
+  todos.unshift({id:'TD-IPAD-'+Date.now()+'-'+n,text:txtT,due:dt,time:tm,calSource:cal,calKey:key,prio:'high',done:false,createdAt:todayISO()});n++;}
+ if(n||u)await persistTodos();redraw();try{localStorage.setItem('crm_cal_sync',new Date().toISOString());}catch(e){}
+ const b=$('cal-sync-banner');if(b)b.remove();calSyncLabel();
+ const msg=(n||u)?`📅 Z kalendáře: nových ${n}${u?', změněných '+u:''} – jsou v úkolech na ploše.`:'📅 Z kalendáře: nic nového.';if(typeof showToast==='function')showToast(msg);else alert(msg);};
+/* 1 klepnutí: spustí Zkratku „CRM kalendář“ (načte schůzky z kalendáře a zkopíruje je), po návratu do CRM nabídne vložení */
+window.calSyncRun=()=>{try{localStorage.setItem('crm_cal_pending',String(Date.now()));}catch(e){}location.href='shortcuts://run-shortcut?name='+encodeURIComponent('CRM kalendář');};
+function calSyncLabel(){const el=$('cal-sync-last');if(!el)return;let s='';try{s=localStorage.getItem('crm_cal_sync')||'';}catch(e){}el.textContent=s?'naposledy '+new Date(s).toLocaleString('cs-CZ',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}):'zatím nenačteno';}
+function calSyncBanner(){let t=0;try{t=Number(localStorage.getItem('crm_cal_pending'))||0;}catch(e){}if(!t||Date.now()-t>15*60e3||$('cal-sync-banner'))return;
+ try{localStorage.removeItem('crm_cal_pending');}catch(e){}
+ const b=document.createElement('div');b.id='cal-sync-banner';b.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:10001;background:#1d4ed8;color:#fff;border-radius:16px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);display:flex;gap:10px;align-items:center;max-width:94vw';
+ b.innerHTML='<span style="font-weight:700">📅 Schůzky z kalendáře jsou připravené</span><button type="button" class="btn" style="background:#fff;color:#1d4ed8;font-weight:800;min-height:46px" onclick="importIpadCalendar()">📋 Vložit do úkolů</button><button type="button" class="btn btn-sm" style="background:transparent;color:#fff;border-color:#93c5fd" onclick="this.parentNode.remove()">✕</button>';
+ document.body.appendChild(b);}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(calSyncBanner,400);});
+addEventListener('pageshow',()=>setTimeout(calSyncBanner,600));addEventListener('load',()=>setTimeout(calSyncLabel,800));
+window.calSyncHelp=()=>{let m=$('cal-help');if(m){m.remove();return;}m=document.createElement('div');m.id='cal-help';m.style.cssText='position:fixed;inset:0;z-index:10002;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:14px';
+ m.innerHTML=`<div style="background:#fff;border-radius:16px;max-width:640px;width:100%;max-height:92vh;overflow:auto;padding:18px;line-height:1.5;font-size:15px"><h3 style="margin:0 0 8px">📲 Jak nastavit Zkratku „CRM kalendář“ (jednou)</h3>
+ <ol style="padding-left:20px;margin:0">
+ <li>Na iPadu otevři <b>Zkratky</b> → <b>+</b> (nová zkratka) → pojmenuj ji přesně <b>CRM kalendář</b>.</li>
+ <li>Přidej akci <b>Najít události kalendáře</b> → <b>Přidat filtr</b>: <b>Počáteční datum</b> · <b>je v následujících</b> · <b>14 dnů</b>. Volitelně druhý filtr <b>Kalendář</b> · <b>je</b> · Prodoma (a iCloud). Řazení: Počáteční datum, nejstarší první.</li>
+ <li>Přidej <b>Opakovat s každou</b> (položka = Události kalendáře).</li>
+ <li>Dovnitř opakování přidej akci <b>Text</b> a poskládej v ní jeden řádek se svislítky:<br>
+ <code style="background:#f1f5f9;padding:2px 4px;border-radius:4px">Počáteční datum | Počáteční datum | Koncové datum | Název | Kalendář | Místo</code><br>
+ Každou část vlož jako proměnnou <b>Opakovaná položka</b> a klepnutím na ni vyber vlastnost. U datumů nastav formát: 1. <b>Vlastní</b> <code>yyyy-MM-dd</code>, 2. a 3. <b>Vlastní</b> <code>HH:mm</code>. Mezi ně napiš znak <b>|</b>.</li>
+ <li>Pod opakování přidej <b>Kombinovat text</b> (Výsledky opakování, oddělovač <b>Nový řádek</b>) a pak <b>Zkopírovat do schránky</b>.</li>
+ </ol>
+ <p style="margin:10px 0 0">Pak už jen v CRM klepneš na <b>📲 Načíst z kalendáře</b>: spustí se zkratka, vrátíš se do CRM a klepneš na <b>📋 Vložit do úkolů</b>. Schůzky, které jsi přidal v telefonu, se načtou, protože se přes iCloud / Prodoma synchronizují i do iPadu. Načtené schůzky se nezdvojí; když se změní čas, CRM ho v úkolu přepíše.</p>
+ <div style="text-align:right;margin-top:12px"><button type="button" class="btn btn-primary" onclick="document.getElementById('cal-help').remove()">Rozumím</button></div></div>`;
+ document.body.appendChild(m);};
 if(location.hash.startsWith('#cal=')){const tx=decodeURIComponent(location.hash.slice(5));history.replaceState(null,'',location.pathname);addEventListener('load',()=>setTimeout(()=>importIpadCalendar(tx),2500));}
 window.cyclePlatnostSort=()=>{const e=$('sortSelect');if(!e)return;e.value=e.value==='platnost_asc'?'platnost_desc':'platnost_asc';resetPageAndRender();};
 // počasí
