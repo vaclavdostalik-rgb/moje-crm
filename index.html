@@ -10492,11 +10492,28 @@ window.calEditNote=id=>{const t=todos.find(x=>x.id===id);if(!t)return;
  $('ce-ok').onclick=async()=>{t.text=$('ce-t').value.trim()||t.text;t.due=$('ce-d').value||t.due;t.time=$('ce-h').value;t.prio=$('ce-p').value;t.done=$('ce-x').checked;await persistTodos();cl();redraw();};
  $('ce-del').onclick=async()=>{if(confirm('Smazat?')){todos=todos.filter(x=>x.id!==id);await persistTodos();cl();redraw();}};};
 window.importIpadCalendar=async txt=>{const fromBtn=txt==null;if(txt==null){try{txt=await navigator.clipboard.readText();}catch(e){}
- if(!txt||!/\d{4}-\d{2}-\d{2}\s*\|/.test(txt))txt=prompt('Ve schránce nejsou schůzky ze Zkratky „CRM kalendář“.\nVlož je sem ručně (řádky: datum|začátek|konec|název|kalendář|místo):','')||'';}
+ if(!txt||!/\d{4}/.test(txt))txt=prompt('Ve schránce nejsou schůzky ze Zkratky „CRM kalendář“.\nVlož je sem ručně (řádky: začátek | konec | název | kalendář | místo):','')||'';}
  const nt=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
  const hm=s=>{const m=/(\d{1,2})[:.](\d{2})/.exec(String(s||''));return m?String(m[1]).padStart(2,'0')+':'+m[2]:'';};
- let n=0,u=0;for(const ln of String(txt).split(/\r?\n/)){const p=ln.split('|').map(x=>x.trim());if(p.length<4||!/^\d{4}-\d{2}-\d{2}$/.test(p[0]))continue;
-  const dt=p[0],tm=hm(p[1]),en=hm(p[2]),ti=p[3]||'Schůzka',cal=p[4]||'Kalendář',mi=p[5]||'';
+ const MES={led:1,úno:2,uno:2,bře:3,bre:3,dub:4,kvě:5,kve:5,čvn:6,cvn:6,čer:6,cer:6,čvc:7,cvc:7,srp:8,zář:9,zar:9,říj:10,rij:10,lis:11,pro:12,jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+ const pd=v=>{v=String(v||'').trim();let m,d,mo,y;
+  if((m=/(\d{4})-(\d{1,2})-(\d{1,2})/.exec(v))){y=m[1];mo=m[2];d=m[3];}
+  else if((m=/(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(v))){d=m[1];mo=m[2];y=m[3];}
+  else if((m=/(\d{1,2})\.?\s+([a-zA-Záčďéěíňóřšťúůýž]+)\.?\s+(\d{4})/.exec(v))&&MES[m[2].toLowerCase().slice(0,3)]){d=m[1];mo=MES[m[2].toLowerCase().slice(0,3)];y=m[3];}
+  else if((m=/([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/.exec(v))&&MES[m[1].toLowerCase()]){mo=MES[m[1].toLowerCase()];d=m[2];y=m[3];}
+  else return null;
+  let t='';const tm_=/(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?\s*(AM|PM|dop\.?|odp\.?)?/i.exec(v.replace(/^[^\s]*\d{4}-\d{1,2}-\d{1,2}/,'').replace(/\d{1,2}\.\s*\d{1,2}\.\s*\d{4}/,''));
+  if(tm_){let h=+tm_[1];const ap=(tm_[3]||'').toLowerCase();if((ap==='pm'||ap.startsWith('odp'))&&h<12)h+=12;if((ap==='am'||ap.startsWith('dop'))&&h===12)h=0;t=String(h).padStart(2,'0')+':'+tm_[2];}
+  return{dt:`${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`,tm:t};};
+ const LEAD=/^\s*((?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\s*\d{1,2}\.\s*\d{4}|\d{1,2}\.?\s+[a-zA-Záčďéěíňóřšťúůýž]+\.?\s+\d{4}|[A-Za-z]{3}[a-z]*\.?\s+\d{1,2},?\s+\d{4})(?:\s*(?:v|at|,|T)?\s*\d{1,2}[:.]\d{2}(?:[:.]\d{2})?(?:\s*(?:AM|PM|dop\.?|odp\.?))?)?)/i;
+ const toPipe=ln=>{if(ln.includes('|'))return ln;const m1=LEAD.exec(ln);if(!m1||!pd(m1[1]))return '';let rest=ln.slice(m1[0].length).replace(/^\s*[,;–-]?\s*/,'');let end='';const m2=LEAD.exec(rest);if(m2&&pd(m2[1])){end=m2[1];rest=rest.slice(m2[0].length).replace(/^\s*[,;–-]?\s*/,'');}return m1[1]+'|'+end+'|'+rest;};
+ txt=String(txt).split(/\r?\n/).map(toPipe).join('\n');
+ let n=0,u=0;for(const ln of String(txt).split(/\r?\n/)){const p=ln.split('|').map(x=>x.trim());if(p.length<3)continue;
+  let dt,tm,en,ti,cal,mi;
+  if(/^\d{4}-\d{2}-\d{2}$/.test(p[0])&&p.length>=4&&(hm(p[1])||!p[1])&&!pd(p[1])){dt=p[0];tm=hm(p[1]);en=hm(p[2]);ti=p[3];cal=p[4];mi=p[5];}
+  else{const A=pd(p[0]);if(!A)continue;const B=pd(p[1]);dt=A.dt;tm=A.tm;en=B?B.tm:'';ti=p[2];cal=p[3];mi=p[4];}
+  if(tm==='00:00'&&(!en||en==='00:00'||en==='23:59'))tm='',en='';
+  ti=ti||'Schůzka';cal=cal||'Kalendář';mi=mi||'';
   const key='cal2:'+dt+'|'+nt(ti),oldKey='cal:'+dt+'|'+p[1]+'|'+ti;
   const txtT=`[📅 ${cal} • ${dt.split('-').reverse().join('.')}${tm?' v '+tm:' celý den'}${en&&tm?'–'+en:''}] ${ti}${mi?' – 📍 '+mi:''}`;
   const ex=todos.find(t=>t.calKey===key||t.calKey===oldKey);
@@ -10521,9 +10538,9 @@ window.calSyncHelp=()=>{let m=$('cal-help');if(m){m.remove();return;}m=document.
  <li>Na iPadu otevři <b>Zkratky</b> → <b>+</b> (nová zkratka) → pojmenuj ji přesně <b>CRM kalendář</b>.</li>
  <li>Přidej akci <b>Najít události kalendáře</b> → <b>Přidat filtr</b>: <b>Počáteční datum</b> · <b>je v následujících</b> · <b>14 dnů</b>. Volitelně druhý filtr <b>Kalendář</b> · <b>je</b> · Prodoma (a iCloud). Řazení: Počáteční datum, nejstarší první.</li>
  <li>Přidej <b>Opakovat s každou</b> (položka = Události kalendáře).</li>
- <li>Dovnitř opakování přidej akci <b>Text</b> a poskládej v ní jeden řádek se svislítky:<br>
- <code style="background:#f1f5f9;padding:2px 4px;border-radius:4px">Počáteční datum | Počáteční datum | Koncové datum | Název | Kalendář | Místo</code><br>
- Každou část vlož jako proměnnou <b>Opakovaná položka</b> a klepnutím na ni vyber vlastnost. U datumů nastav formát: 1. <b>Vlastní</b> <code>yyyy-MM-dd</code>, 2. a 3. <b>Vlastní</b> <code>HH:mm</code>. Mezi ně napiš znak <b>|</b>.</li>
+ <li>Dovnitř opakování přidej akci <b>Text</b> (v české verzi se jmenuje <b>Zpráva</b>) a poskládej v ní jeden řádek se svislítky:<br>
+ <code style="background:#f1f5f9;padding:2px 4px;border-radius:4px">Datum začátku</code> mezera <code style="background:#f1f5f9;padding:2px 4px;border-radius:4px">Název</code> (stačí; volitelně i Datum konce, Kalendář, Místo oddělené svislítkem |)<br>
+ Každou část vlož jako proměnnou <b>Opakovaná položka</b> (Položka opakování) a klepnutím na ni vyber vlastnost. Formát data nastavovat nemusíš – CRM si datum přečte samo.</li>
  <li>Pod opakování přidej <b>Kombinovat text</b> (Výsledky opakování, oddělovač <b>Nový řádek</b>) a pak <b>Zkopírovat do schránky</b>.</li>
  </ol>
  <p style="margin:10px 0 0">Pak už jen v CRM klepneš na <b>📲 Načíst z kalendáře</b>: spustí se zkratka, vrátíš se do CRM a klepneš na <b>📋 Vložit do úkolů</b>. Schůzky, které jsi přidal v telefonu, se načtou, protože se přes iCloud / Prodoma synchronizují i do iPadu. Načtené schůzky se nezdvojí; když se změní čas, CRM ho v úkolu přepíše.</p>
