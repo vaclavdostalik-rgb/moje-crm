@@ -9897,12 +9897,26 @@ function handleSpreadsheetImport(ev) {
       const sheetName = wb.SheetNames.find(n => n.toLowerCase().includes('konti') && n.includes('2')) || wb.SheetNames[0];
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
 
-      let headerIdx = rows.findIndex(r => r.some(c => String(c).trim() === 'Nabídka' || String(c).trim() === 'Jméno Zákazníka'));
+      /* Podporované sestavy: Konti-VS (nabídky pro zákazníky) i „Přehled nákupních nabídek“ (sloupce Číslo, Název příjemce…) */
+      const HEADER_KEYS = ['nabídka', 'jméno zákazníka', 'číslo', 'název příjemce'];
+      let headerIdx = rows.findIndex(r => r.some(c => HEADER_KEYS.includes(String(c).trim().toLowerCase())));
       if (headerIdx === -1) headerIdx = 0;
       const headers = rows[headerIdx].map(h => String(h).trim());
-      const col = name => headers.findIndex(h => h.toLowerCase() === name.toLowerCase());
+      const col = (...names) => {
+        for (const name of names) {
+          const i = headers.findIndex(h => h.toLowerCase() === name.toLowerCase());
+          if (i !== -1) return i;
+        }
+        return -1;
+      };
+      /* hodnota ze sloupce; když sloupec v sestavě není, vrátí undefined (pak se zachová hodnota v CRM) */
+      const cell = (r, ...names) => { const i = col(...names); return i === -1 ? undefined : r[i]; };
+      const txt = (r, ...names) => { const v = cell(r, ...names); return v === undefined ? undefined : String(v).trim(); };
+      const keep = (v, old) => (v === undefined || v === '') ? (old || '') : v;
+      const isPurchaseReport = col('Nabídka') === -1 && col('Číslo') !== -1;
 
-      const byId = new Map(projects.map(p => [p.nabidka || p.id, p]));
+      const nkey = v => String(v || '').replace(/\s+/g, '').toUpperCase();
+      const byId = new Map(projects.map(p => [nkey(p.nabidka || p.id), p]));
       let imported = 0;
       let addedCount = 0;
       let updatedCount = 0;
@@ -9910,46 +9924,55 @@ function handleSpreadsheetImport(ev) {
       for (let i = headerIdx + 1; i < rows.length; i++) {
         const r = rows[i];
         if (String(r[0] || '').trim() === 'Celkový součet') continue;
-        const nab = String(r[col('Nabídka')] || '').trim();
-        const zak = String(r[col('Jméno Zákazníka')] || '').trim();
+        const nab = txt(r, 'Nabídka', 'Číslo') || '';
+        const zak = txt(r, 'Jméno Zákazníka', 'Název příjemce') || '';
         if (!nab && !zak) continue;
 
-        const isExisting = byId.has(nab);
-        const existing = byId.get(nab) || {};
-        const excelNote = String(r[col('Poznámka')] || '').replace('(prázdné)', '').trim();
+        const isExisting = !!nab && byId.has(nkey(nab));
+        const existing = (nab && byId.get(nkey(nab))) || {};
+        const excelNote = String(cell(r, 'Poznámka') || '').replace('(prázdné)', '').trim();
         const mergedNote = mergeProjectNotes(existing.poznamka || '', excelNote);
-        const excelMfgs = String(r[col('Výrobci')] || '').split(',').map(x => x.trim()).filter(Boolean);
+        const excelMfgs = String(cell(r, 'Výrobci', 'Název dodavatele') || '').split(',').map(x => x.trim()).filter(Boolean);
 
-        const xlsStatus = String(r[col('Status')] || 'Aktivní').trim() || 'Aktivní';
+        const rawStatus = txt(r, 'Status', 'Stav nabídky');
+        const xlsStatus = rawStatus || existing.status || 'Aktivní';
+        const xlsCastka = cell(r, 'Částka nabídky', 'Částka');
+        const xlsHt = cell(r, 'HT');
         const crmDecided = isExisting && (existing.faze || existing.prohra) && ['Vyhraná','Prohraná','Nerealizovaná'].includes(existing.status);
         const item = {
           ...existing, /* zachová pipeline: fáze, další krok, historie, důvod prohry, poslední aktivita… */
           id: existing.id || nab || ('IMP-' + i),
-          stredisko: String(r[col('Středisko')] || '').trim(),
-          reditel: String(r[col('Regionální ředitel')] || '').trim(),
-          poridil: String(r[col('Pořídil')] || '').trim(),
-          prodejce: String(r[col('Prodejce')] || '').trim(),
+          stredisko: keep(txt(r, 'Středisko', 'Centrum odpovědnosti'), existing.stredisko),
+          reditel: keep(txt(r, 'Regionální ředitel', 'RŘ'), existing.reditel),
+          poridil: keep(txt(r, 'Pořídil'), existing.poridil),
+          prodejce: keep(txt(r, 'Prodejce', 'Kód prodejce'), existing.prodejce),
           nabidka: nab,
-          zakaznik: zak,
-          kod: String(r[col('Kód příjemce')] || '').trim(),
-          stavba: String(r[col('Název příjemce 2')] || '').trim(),
-          gd: existing.gd || String(r[col('GD (Generální dodavatel)')] || r[col('GD')] || '').trim(),
-          kampan: String(r[col('Číslo kampaně')] || '').trim(),
+          zakaznik: keep(zak, existing.zakaznik),
+          kod: keep(txt(r, 'Kód příjemce', 'Zákazník-číslo'), existing.kod),
+          stavba: keep(txt(r, 'Název příjemce 2'), existing.stavba),
+          gd: existing.gd || txt(r, 'GD (Generální dodavatel)', 'GD') || '',
+          kampan: keep(txt(r, 'Číslo kampaně'), existing.kampan),
           status: (crmDecided && xlsStatus === 'Aktivní') ? existing.status : xlsStatus,
-          datum: excelDateToISO(r[col('Datum')]),
-          platnost: excelDateToISO(r[col('Datum platnosti nabídky')]),
-          duvod: String(r[col('Důvod')] || '').trim(),
+          datum: keep(excelDateToISO(cell(r, 'Datum', 'Datum pořízení')), existing.datum),
+          platnost: keep(excelDateToISO(cell(r, 'Datum platnosti nabídky')), existing.platnost),
+          duvod: keep(txt(r, 'Důvod'), existing.duvod),
           poznamka: mergedNote,
-          castka: parseFloat(r[col('Částka nabídky')]) || 0,
-          ht: parseFloat(r[col('HT')]) || existing.ht || 0,
-          email: existing.email || String(r[col('E-mail')] || '').trim(),
-          telefon: existing.telefon || String(r[col('Telefon')] || '').trim(),
-          termin: existing.termin || excelDateToISO(r[col('Termín kroku')]),
+          castka: (xlsCastka !== undefined && xlsCastka !== '' && !isNaN(parseFloat(xlsCastka))) ? parseFloat(xlsCastka) : (existing.castka || 0),
+          ht: parseFloat(xlsHt) || existing.ht || 0,
+          email: existing.email || txt(r, 'E-mail') || '',
+          telefon: existing.telefon || txt(r, 'Telefon') || '',
+          termin: existing.termin || excelDateToISO(cell(r, 'Termín kroku')),
+          dodavatel: keep(txt(r, 'Název dodavatele'), existing.dodavatel),
+          dodavatelKod: keep(txt(r, 'Nákup od dodavatele'), existing.dodavatelKod),
+          popisRadku: keep(txt(r, 'Popis z řádku'), existing.popisRadku),
+          textPolozky: keep(txt(r, 'Text položky'), existing.textPolozky),
+          nakupci: keep(txt(r, 'Kód nákupčího'), existing.nakupci),
+          schvalenoPM: keep(txt(r, 'Schváleno PM'), existing.schvalenoPM),
           vyrobci: Array.from(new Set([...(existing.vyrobci || []), ...excelMfgs])),
           createdInCRM: existing.createdInCRM === true ? true : false
         };
         item.vyrobci = detectManufacturersForProject(item);
-        byId.set(item.nabidka || item.id, item);
+        byId.set(nkey(item.nabidka || item.id), item);
         imported++;
         if (isExisting) updatedCount++; else addedCount++;
       }
@@ -9959,7 +9982,7 @@ function handleSpreadsheetImport(ev) {
       if (contacts.length) await autoMatchAllReps(false);
       populateFilterDropdowns();
       renderAll();
-      showToast(`Import hotov (${sheetName}): ${addedCount} nových, ${updatedCount} aktualizováno. Poznámky bezpečně sloučeny.`);
+      showToast(`Import hotov (${isPurchaseReport ? 'Přehled nákupních nabídek' : sheetName}): ${addedCount} nových, ${updatedCount} aktualizováno podle čísla nabídky. Poznámky bezpečně sloučeny.`);
     } catch (err) {
       showToast('Chyba při čtení souboru: ' + err.message);
     }
